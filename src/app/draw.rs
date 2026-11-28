@@ -98,7 +98,13 @@ impl App {
         let above = row_y - list.y;
         let below = (list.y + list.h).saturating_sub(row_y + 1);
         let want = lines.len() as u16;
-        let up = if above >= want { true } else if below >= want { false } else { above >= below };
+        let up = if above >= want {
+            true
+        } else if below >= want {
+            false
+        } else {
+            above >= below
+        };
         let room = if up { above } else { below }.max(1);
         lines.truncate(room as usize);
         let bh = lines.len() as u16;
@@ -129,12 +135,16 @@ impl App {
         let bar = if self.p().remote().is_some() { red_bar(l) } else { l.title };
         cv.fill(Rect { x: 0, y: 0, w, h: 1 }, bar);
         let p = self.p();
-        let what = if self.visual.is_some() { "VISUAL".to_string() } else if p.is_trash() { "TRASH".to_string() } else if p.remote().is_some() { if p.loading { "REMOTE …".to_string() } else { "REMOTE".to_string() } } else { "FILES".to_string() };
-        let title = if p.query.is_empty() {
-            format!(" {what} ")
+        let what = if self.visual.is_some() {
+            "VISUAL".to_string()
+        } else if p.is_trash() {
+            "TRASH".to_string()
+        } else if p.remote().is_some() {
+            if p.loading { "REMOTE …".to_string() } else { "REMOTE".to_string() }
         } else {
-            format!(" {what}: {} ", p.query.to_uppercase())
+            "FILES".to_string()
         };
+        let title = if p.query.is_empty() { format!(" {what} ") } else { format!(" {what}: {} ", p.query.to_uppercase()) };
         let right = match self.jobs.last() {
             Some(rj) => {
                 let pct = if rj.total > 0 { rj.done * 100 / rj.total.max(1) } else { 0 };
@@ -192,7 +202,13 @@ impl App {
                 // (no space before the number: the hairline is its left cell, the same space as right of the name)
                 let text = format!("{} {} ", i + 1, truncate(&name, 16));
                 // on a remote the tabs that are not this one are red too (the bar is)
-                let mut st = if i == self.tab { l.footer_label } else if self.p().remote().is_some() { red_chip(l) } else { l.footer_key };
+                let mut st = if i == self.tab {
+                    l.footer_label
+                } else if self.p().remote().is_some() {
+                    red_chip(l)
+                } else {
+                    l.footer_key
+                };
                 // the chip the focus is on: lit like a chosen button of the bottom bar (the bar's hue turned over, full background), whatever
                 // tab it is, so it is seen moving along the bar (the current tab keeps its yellow when the focus is not there)
                 if self.tab_focus == Some(i) {
@@ -223,7 +239,9 @@ impl App {
         // the viewer has its own buttons; what cannot be done with this file now is not offered
         if self.viewer {
             let pages = self.viewer_positions();
-            for (k, lab, c) in [("j", "line down", 'j'), ("k", "line up", 'k'), ("Space", "page down", ' '), ("b", "page up", 'b'), ("g", "top", 'g'), ("G", "end", 'G')] {
+            for (k, lab, c) in
+                [("j", "line down", 'j'), ("k", "line up", 'k'), ("Space", "page down", ' '), ("b", "page up", 'b'), ("g", "top", 'g'), ("G", "end", 'G')]
+            {
                 items.push((k.into(), lab.into(), c));
             }
             if pages > 1 {
@@ -390,9 +408,7 @@ impl App {
         let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
         match k.code {
             KeyCode::Char('l') | KeyCode::Right | KeyCode::Tab if !ctrl => self.footer_focus = Some((f + 1) % n.max(1)),
-            KeyCode::Char('h') | KeyCode::Left | KeyCode::BackTab if !ctrl => {
-                self.footer_focus = Some((f + n.max(1) - 1) % n.max(1))
-            }
+            KeyCode::Char('h') | KeyCode::Left | KeyCode::BackTab if !ctrl => self.footer_focus = Some((f + n.max(1) - 1) % n.max(1)),
             KeyCode::Char('0') | KeyCode::Char('^') | KeyCode::Home => self.footer_focus = Some(0),
             KeyCode::Char('$') | KeyCode::End => self.footer_focus = Some(n.saturating_sub(1)),
             KeyCode::Enter | KeyCode::Char(' ') => {
@@ -435,16 +451,23 @@ impl App {
     /// The bar over a panel: the directory, drawn as lfz draws the file over its preview (icon, name,
     /// the parent dimmer).
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn draw_path_bar(&self, cv: &mut Canvas, l: &Look, r: Rect, path: &Path, shown: Option<&Path>, icon_override: Option<&str>, reserve: u16, active: bool) {
+    pub(super) fn draw_path_bar(
+        &self,
+        cv: &mut Canvas,
+        l: &Look,
+        r: Rect,
+        path: &Path,
+        shown: Option<&Path>,
+        icon_override: Option<&str>,
+        reserve: u16,
+        active: bool,
+    ) {
         let (f_bar, f_name, f_dir) = bar_styles(l, active);
         cv.fill(Rect { x: r.x, y: r.y, w: r.w, h: 1 }, f_bar);
         let limit = (r.x + r.w).saturating_sub(reserve);
         // the name shown: an archive's inside reads as `archive.zip/inner/dir`
         let label = shown.unwrap_or(path);
-        let name = label
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| label.display().to_string());
+        let name = label.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| label.display().to_string());
         let image = match icon_override {
             Some(_) => None,
             None => lvim_fuzzy_ui::iconimg::image_id(&path.to_string_lossy(), path.is_dir()),
@@ -592,12 +615,7 @@ impl App {
         // the order and the hidden-files flag, at the right end of the bar
         {
             let p = &self.panels[i];
-            let flags = format!(
-                " {}{}{} ",
-                p.sort.label(),
-                if p.reverse { " ↑" } else { "" },
-                if p.hidden { " · hidden" } else { "" }
-            );
+            let flags = format!(" {}{}{} ", p.sort.label(), if p.reverse { " ↑" } else { "" }, if p.hidden { " · hidden" } else { "" });
             let fw = str_width(&flags) as u16;
             if r.w > fw + 20 {
                 cv.put(r.x + r.w - fw, r.y, &flags, f_dir, r.x + r.w);
@@ -665,15 +683,9 @@ impl App {
             let msg = if p.query.is_empty() { "[empty]" } else { "[no matches]" };
             cv.put(list.x + 1, list.y, msg, l.count, list.x + list.w);
         }
-        let role = |name: &str, fallback: &str| -> Style {
-            l.theme
-                .roles
-                .get(name)
-                .copied()
-                .unwrap_or(Style { fg: l.theme.color(fallback), ..Style::default() })
-        };
-        let (dir_st, exec_st, link_st, broken_st) =
-            (role("dir", "blue"), role("exec", "green"), role("link", "cyan"), role("broken", "red"));
+        let role =
+            |name: &str, fallback: &str| -> Style { l.theme.roles.get(name).copied().unwrap_or(Style { fg: l.theme.color(fallback), ..Style::default() }) };
+        let (dir_st, exec_st, link_st, broken_st) = (role("dir", "blue"), role("exec", "green"), role("link", "cyan"), role("broken", "red"));
         // the size column's text: a file's size, a directory's count of entries
         let counts = &self.dir_counts;
         let size_of = |p: &Panel, e: &fsx::Entry| -> (String, &'static str) {
@@ -838,12 +850,7 @@ impl App {
                 None
             };
             let ns = match kind_st {
-                Some(k) => Style {
-                    fg: k.fg.or(base.fg),
-                    bg: base.bg,
-                    attrs: k.attrs,
-                    ..base
-                },
+                Some(k) => Style { fg: k.fg.or(base.fg), bg: base.bg, attrs: k.attrs, ..base },
                 None => base,
             };
             let hl = p.hl.get(idx).cloned().unwrap_or_default();
@@ -856,11 +863,7 @@ impl App {
                 if x >= name_lim {
                     break;
                 }
-                let st = if hl.contains(&ci) {
-                    Style { fg: l.matched.fg, bg: base.bg, attrs: l.matched.attrs, ..ns }
-                } else {
-                    ns
-                };
+                let st = if hl.contains(&ci) { Style { fg: l.matched.fg, bg: base.bg, attrs: l.matched.attrs, ..ns } } else { ns };
                 let mut b = [0u8; 4];
                 x = cv.put(x, y, ch.encode_utf8(&mut b), st, name_lim);
             }
@@ -894,15 +897,7 @@ impl App {
             }
         }
         // the scrollbar, in the blank column right of the rows (the ring), whenever there is more than shows (as lfz's)
-        lvim_fuzzy_ui::listview::thumb(
-            cv,
-            list.x + list.w,
-            list.y,
-            list.h as usize,
-            p.offset,
-            p.shown.len(),
-            Style { bg: l.panel.bg, ..l.scrollbar },
-        );
+        lvim_fuzzy_ui::listview::thumb(cv, list.x + list.w, list.y, list.h as usize, p.offset, p.shown.len(), Style { bg: l.panel.bg, ..l.scrollbar });
         // the line about the entry under the cursor (dim, as lfz's counters)
         let iy = r.y + r.h - 1;
         let info = match p.current() {
@@ -954,10 +949,7 @@ impl App {
         self.draw_path_bar(cv, l, r, &path, None, None, 0, false);
         let inner = Rect { x: r.x, y: r.y + 1, w: r.w, h: r.h - 1 };
         let ps = path.to_string_lossy().into_owned();
-        let name = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| ps.clone());
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| ps.clone());
         if self.pv_path.as_deref() != Some(ps.as_str()) {
             self.pv_path = Some(ps.clone());
             self.pv_off = 0;
@@ -986,7 +978,10 @@ impl App {
             PluginShow::NotMine => {}
         }
         // a user previewer for this file (config [previewers] / a plugin): its output, ANSI colours kept
-        if is_file && !via_nvim && let Some(pi) = self.previewers.iter().position(|p| p.applies(&name)) {
+        if is_file
+            && !via_nvim
+            && let Some(pi) = self.previewers.iter().position(|p| p.applies(&name))
+        {
             self.draw_previewer(cv, l, inner, pi, &path);
             return;
         }
@@ -1197,9 +1192,7 @@ impl App {
             std::thread::spawn(move || {
                 let mut cmd = crate::plugins::command(&pv.command, &ctx, pv.dir.as_deref());
                 // the preview's size, as fzf gives its previewers
-                cmd.env("LVC_PREVIEW_COLUMNS", cols.to_string())
-                    .env("FZF_PREVIEW_COLUMNS", cols.to_string())
-                    .stdin(std::process::Stdio::null());
+                cmd.env("LVC_PREVIEW_COLUMNS", cols.to_string()).env("FZF_PREVIEW_COLUMNS", cols.to_string()).stdin(std::process::Stdio::null());
                 let lines = match cmd.output() {
                     Ok(o) => {
                         let mut v: Vec<String> = String::from_utf8_lossy(&o.stdout).lines().map(str::to_string).collect();
@@ -1370,7 +1363,13 @@ impl App {
                     let y = r.y + i as u16;
                     let row = if i == *sel { l.sel[0] } else { text };
                     cv.fill(Rect { x: r.x, y, w: r.w, h: 1 }, row);
-                    let tst = if i == *sel { row } else if *set { on_st } else { dim };
+                    let tst = if i == *sel {
+                        row
+                    } else if *set {
+                        on_st
+                    } else {
+                        dim
+                    };
                     let x = cv.put(r.x, y, if *set { "[x] " } else { "[ ] " }, tst, lim);
                     let colour = match key.as_str() {
                         "kind" => "blue",
@@ -1416,7 +1415,13 @@ impl App {
                     let colour = if d.id == "notifications" { LEVELS[self.cfg.notify_min.min(5)].3 } else { "yellow" };
                     let lst = if i == *sel { row } else { text };
                     if let Kind::Bool = d.kind {
-                        let tst = if i == *sel { row } else if v == "on" { on_st } else { dim };
+                        let tst = if i == *sel {
+                            row
+                        } else if v == "on" {
+                            on_st
+                        } else {
+                            dim
+                        };
                         // the tick stands in the column of the values
                         cv.put(r.x + 1, y, d.label, lst, lim);
                         cv.put(vcol + 2, y, if v == "on" { "[x]" } else { "[ ]" }, tst, lim);
@@ -1429,11 +1434,23 @@ impl App {
                         cv.put(x, y, " \u{203a}", ast, lim);
                     }
                     // when it takes effect, or that config.toml has it
-                    let note = if fixed { "(config.toml)".to_string() } else if !d.when.is_empty() { format!("{} \u{f021}", d.when) } else { String::new() };
+                    let note = if fixed {
+                        "(config.toml)".to_string()
+                    } else if !d.when.is_empty() {
+                        format!("{} \u{f021}", d.when)
+                    } else {
+                        String::new()
+                    };
                     if !note.is_empty() {
                         let nx = lim.saturating_sub(str_width(&note) as u16 + 1);
                         // the note in colour: orange for what waits, the dim colour for what config.toml fixes
-                        let nst = if fixed { Style { bg: row.bg, ..l.count } } else if i == *sel { row } else { tint(l, "orange", text, text.bg) };
+                        let nst = if fixed {
+                            Style { bg: row.bg, ..l.count }
+                        } else if i == *sel {
+                            row
+                        } else {
+                            tint(l, "orange", text, text.bg)
+                        };
                         cv.put(nx, y, &note, nst, lim);
                     }
                 }
@@ -1470,8 +1487,7 @@ impl App {
                 if let Some((q, sel)) = open {
                     let names = if *focus == 0 { groups } else { users };
                     let ql = q.to_lowercase();
-                    let m: Vec<&String> =
-                        names.iter().filter(|n| n.to_lowercase().contains(&ql) && (*focus == 0 || members.contains(n))).collect();
+                    let m: Vec<&String> = names.iter().filter(|n| n.to_lowercase().contains(&ql) && (*focus == 0 || members.contains(n))).collect();
                     let y0 = r.y + *focus as u16 * 2 + 1;
                     let rows = (m.len() as u16).clamp(1, 10);
                     let bx = Rect { x: fx, y: y0, w: fw, h: rows + 1 };
@@ -1506,9 +1522,15 @@ impl App {
                     for (i, c) in "rwxrwxrwx".chars().enumerate() {
                         let bit = 0o400 >> i;
                         let mut ch = if m & bit != 0 { c } else { '-' };
-                        if i == 2 && m & 0o4000 != 0 { ch = if m & 0o100 != 0 { 's' } else { 'S' }; }
-                        if i == 5 && m & 0o2000 != 0 { ch = if m & 0o010 != 0 { 's' } else { 'S' }; }
-                        if i == 8 && m & 0o1000 != 0 { ch = if m & 0o001 != 0 { 't' } else { 'T' }; }
+                        if i == 2 && m & 0o4000 != 0 {
+                            ch = if m & 0o100 != 0 { 's' } else { 'S' };
+                        }
+                        if i == 5 && m & 0o2000 != 0 {
+                            ch = if m & 0o010 != 0 { 's' } else { 'S' };
+                        }
+                        if i == 8 && m & 0o1000 != 0 {
+                            ch = if m & 0o001 != 0 { 't' } else { 'T' };
+                        }
                         ms.push(ch);
                     }
                     put_mode(cv, l, lim.saturating_sub(10), r.y, &ms, text, lim);
@@ -1584,7 +1606,16 @@ impl App {
                 if let Some(c) = &self.comp
                     && y > 0
                 {
-                    let names: Vec<String> = c.cands.iter().map(|n| n.rsplit('/').find(|s| !s.is_empty()).map(|s| if n.ends_with('/') { format!("{s}/") } else { s.to_string() }).unwrap_or_else(|| n.clone())).collect();
+                    let names: Vec<String> = c
+                        .cands
+                        .iter()
+                        .map(|n| {
+                            n.rsplit('/')
+                                .find(|s| !s.is_empty())
+                                .map(|s| if n.ends_with('/') { format!("{s}/") } else { s.to_string() })
+                                .unwrap_or_else(|| n.clone())
+                        })
+                        .collect();
                     let widths: Vec<usize> = names.iter().map(|n| str_width(n) + 2).collect();
                     let chosen = c.idx.unwrap_or(0);
                     let room = w.saturating_sub(2) as usize;
@@ -1644,7 +1675,11 @@ impl App {
                 let ncol = cells.iter().map(Vec::len).max().unwrap_or(0);
                 let col_w: Vec<usize> = (0..ncol).map(|j| cells.iter().filter_map(|r| r.get(j)).map(|(t, _)| str_width(t)).max().unwrap_or(0)).collect();
                 let cells_w: usize = col_w.iter().map(|w| w + 2).sum();
-                let pw = if cells.is_empty() { items.iter().map(|(s, _)| str_width(s) as u16).max().unwrap_or(20).max(46) + 10 } else { (cells_w as u16 + 6).max(46) };
+                let pw = if cells.is_empty() {
+                    items.iter().map(|(s, _)| str_width(s) as u16).max().unwrap_or(20).max(46) + 10
+                } else {
+                    (cells_w as u16 + 6).max(46)
+                };
                 let shown = pick_filter(items, query);
                 let n = shown.len().min((h as usize).saturating_sub(10)).max(1);
                 let r = self.popup(cv, l, (w, h), (pw, n as u16 + 6), title);
@@ -1693,7 +1728,12 @@ impl App {
                     hints(cv, l, r.x, by, lim, &[("Enter", "done"), ("Esc", "keys"), ("C-u", "clear")]);
                 } else {
                     // the keys of the item chosen, as buttons below; the title above is only the title
-                    let key_names: std::collections::HashMap<char, String> = items.iter().flat_map(|(_, it)| if let MenuItem::Plugin(_, _, k, _) = it { k.iter().map(|k| (k.key, k.key.to_string())).collect::<Vec<_>>() } else { Vec::new() }).collect();
+                    let key_names: std::collections::HashMap<char, String> = items
+                        .iter()
+                        .flat_map(|(_, it)| {
+                            if let MenuItem::Plugin(_, _, k, _) = it { k.iter().map(|k| (k.key, k.key.to_string())).collect::<Vec<_>>() } else { Vec::new() }
+                        })
+                        .collect();
                     let mut b: Vec<(&str, &str)> = match shown.get(*sel).map(|&i| &items[i].1) {
                         Some(MenuItem::Bookmark(_)) => vec![("Enter", "go"), ("o", "other panel"), ("d", "delete"), ("r", "rename")],
                         Some(MenuItem::BookmarkDelete(_)) => vec![("Enter", "delete")],
@@ -1768,10 +1808,7 @@ impl App {
 
     /// The help's rows: the built-in keys, then the user actions that have a key.
     pub(super) fn help_items(&self) -> Vec<(String, String)> {
-        let mut v: Vec<(String, String)> = HELP_KEYS
-            .iter()
-            .map(|(k, d)| (k.to_string(), d.to_string()))
-            .collect();
+        let mut v: Vec<(String, String)> = HELP_KEYS.iter().map(|(k, d)| (k.to_string(), d.to_string())).collect();
         // the groups that are not the app's (git, remote, a plugin's own): made from the map of the keys, where the buttons are
         for (g, text) in self.group_help_lines() {
             if !GROUPS.iter().any(|(c, _, _)| g.starts_with(*c)) {
@@ -1810,11 +1847,7 @@ impl App {
         for (row, (i, (k, d))) in items.iter().enumerate().skip(self.help_off).take(rows).enumerate() {
             let y = r.y + row as u16;
             let stripe = i % 2;
-            let (ks, ds) = if i == self.help_sel {
-                (l.sel[stripe], l.sel[stripe])
-            } else {
-                (l.help_key[stripe], l.help_desc[stripe])
-            };
+            let (ks, ds) = if i == self.help_sel { (l.sel[stripe], l.sel[stripe]) } else { (l.help_key[stripe], l.help_desc[stripe]) };
             // the whole row, padding included, in the row's background
             cv.fill(Rect { x: r.x - 1, y, w: r.w + 2, h: 1 }, ds);
             cv.fill(Rect { x: r.x - 1, y, w: kw + 2, h: 1 }, ks);

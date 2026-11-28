@@ -31,11 +31,7 @@ impl Watcher {
     pub fn new() -> Option<Watcher> {
         // SAFETY: plain syscall; the descriptor is owned by the Watcher and closed in Drop.
         let fd = unsafe { libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC) };
-        (fd >= 0).then(|| Watcher {
-            fd,
-            by_wd: HashMap::new(),
-            by_dir: HashMap::new(),
-        })
+        (fd >= 0).then(|| Watcher { fd, by_wd: HashMap::new(), by_dir: HashMap::new() })
     }
 
     /// Watch exactly `dirs` (adds the new ones, drops the ones no longer shown).

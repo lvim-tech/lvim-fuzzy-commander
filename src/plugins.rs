@@ -150,9 +150,7 @@ impl Previewer {
             return true;
         }
         let lower = name.to_ascii_lowercase();
-        self.extensions
-            .iter()
-            .any(|e| lower.ends_with(&format!(".{e}")) || lower == *e)
+        self.extensions.iter().any(|e| lower.ends_with(&format!(".{e}")) || lower == *e)
     }
 }
 
@@ -236,12 +234,7 @@ impl KeySpec {
             }
             KeyCode::Char(c)
         };
-        Some(KeySpec {
-            code,
-            mods,
-            chord: false,
-            text: s.trim().to_string(),
-        })
+        Some(KeySpec { code, mods, chord: false, text: s.trim().to_string() })
     }
 
     /// `chord`: the key comes after the leader.
@@ -273,14 +266,7 @@ fn parse_mode(s: &str) -> Option<Mode> {
 }
 
 /// `[actions.*]` of a config or a plugin.
-pub fn parse_actions(
-    v: &toml::Value,
-    source: &str,
-    dir: Option<&Path>,
-    runtime: Runtime,
-    at: &str,
-    errs: &mut Vec<String>,
-) -> Vec<Action> {
+pub fn parse_actions(v: &toml::Value, source: &str, dir: Option<&Path>, runtime: Runtime, at: &str, errs: &mut Vec<String>) -> Vec<Action> {
     let mut out = Vec::new();
     let Some(t) = v.as_table() else {
         errs.push(format!("{at}: [actions] must be a table of tables"));
@@ -306,9 +292,7 @@ pub fn parse_actions(
             (Some(c), None) => (c, None),
             (None, Some(c)) => {
                 if runtime == Runtime::Command {
-                    errs.push(format!(
-                        "{at}: actions.{id}: `call` needs a plugin with a `runtime` (process, native, wasm, lua)"
-                    ));
+                    errs.push(format!("{at}: actions.{id}: `call` needs a plugin with a `runtime` (process, native, wasm, lua)"));
                     continue;
                 }
                 (String::new(), Some(c))
@@ -339,7 +323,9 @@ pub fn parse_actions(
             },
         };
         for k in a.keys() {
-            if !["title", "key", "command", "call", "builtin", "mode", "reload", "group", "group_title", "sub", "sub_title", "button", "when"].contains(&k.as_str()) {
+            if !["title", "key", "command", "call", "builtin", "mode", "reload", "group", "group_title", "sub", "sub_title", "button", "when"]
+                .contains(&k.as_str())
+            {
                 errs.push(format!(
                     "{at}: actions.{id}: unknown key `{k}` (title, key, command, call, builtin, mode, reload, group, group_title, sub, sub_title, button, when)"
                 ));
@@ -395,19 +381,9 @@ pub fn parse_previewers(v: &toml::Value, dir: Option<&Path>, at: &str, errs: &mu
         let extensions = p
             .get("extensions")
             .and_then(|v| v.as_array())
-            .map(|a| {
-                a.iter()
-                    .filter_map(|e| e.as_str())
-                    .map(|e| e.trim_start_matches('.').to_ascii_lowercase())
-                    .collect()
-            })
+            .map(|a| a.iter().filter_map(|e| e.as_str()).map(|e| e.trim_start_matches('.').to_ascii_lowercase()).collect())
             .unwrap_or_default();
-        out.push(Previewer {
-            name: name.clone(),
-            command: command.to_string(),
-            extensions,
-            dir: dir.map(Path::to_path_buf),
-        });
+        out.push(Previewer { name: name.clone(), command: command.to_string(), extensions, dir: dir.map(Path::to_path_buf) });
     }
     out
 }
@@ -503,23 +479,14 @@ pub fn plugin_moves(own: &toml::Table, defs: &[Plugin], plugins_dir: &Path, errs
 /// `[keys]` of the app config over the actions: the plugins are loaded first, then the config moves their
 /// keys (`"plugin.action" = "alt-g"`; a config action by its `id`). A name that is neither an action nor a
 /// built-in command (`builtin`) is an error.
-pub fn apply_key_overrides(
-    actions: &mut [Action],
-    keys: &[(String, KeySpec)],
-    builtin: impl Fn(&str) -> bool,
-    errs: &mut Vec<String>,
-) {
+pub fn apply_key_overrides(actions: &mut [Action], keys: &[(String, KeySpec)], builtin: impl Fn(&str) -> bool, errs: &mut Vec<String>) {
     for (name, ks) in keys {
         if builtin(name) {
             continue;
         }
-        match actions.iter_mut().find(|a| {
-            if a.source == "config" { a.id == *name } else { format!("{}.{}", a.source, a.id) == *name }
-        }) {
+        match actions.iter_mut().find(|a| if a.source == "config" { a.id == *name } else { format!("{}.{}", a.source, a.id) == *name }) {
             Some(a) => a.key = Some(ks.clone()),
-            None => errs.push(format!(
-                "keys.{name}: no such command or action (a plugin's is `plugin.action`, see lvc --plugins)"
-            )),
+            None => errs.push(format!("keys.{name}: no such command or action (a plugin's is `plugin.action`, see lvc --plugins)")),
         }
     }
 }
@@ -561,26 +528,11 @@ use lvim_fuzzy_plugin::types::quote;
 /// The command with its placeholders filled in (each value quoted for `sh -c`).
 pub fn expand(template: &str, c: &Ctx) -> String {
     let file = c.file.as_ref().map(|p| quote(&p.to_string_lossy())).unwrap_or_default();
-    let name = c
-        .file
-        .as_ref()
-        .and_then(|p| p.file_name())
-        .map(|n| quote(&n.to_string_lossy()))
-        .unwrap_or_default();
-    let files = c
-        .files
-        .iter()
-        .map(|p| quote(&p.to_string_lossy()))
-        .collect::<Vec<_>>()
-        .join(" ");
+    let name = c.file.as_ref().and_then(|p| p.file_name()).map(|n| quote(&n.to_string_lossy())).unwrap_or_default();
+    let files = c.files.iter().map(|p| quote(&p.to_string_lossy())).collect::<Vec<_>>().join(" ");
     let dir = quote(&c.dir.to_string_lossy());
     let other = c.other.as_ref().map(|p| quote(&p.to_string_lossy())).unwrap_or_default();
-    template
-        .replace("{+}", &files)
-        .replace("{name}", &name)
-        .replace("{dir}", &dir)
-        .replace("{other}", &other)
-        .replace("{}", &file)
+    template.replace("{+}", &files).replace("{name}", &name).replace("{dir}", &dir).replace("{other}", &other).replace("{}", &file)
 }
 
 /// A `sh -c` command for `template` in the panel's directory, with the LVC_* variables.
@@ -591,14 +543,7 @@ pub fn command(template: &str, c: &Ctx, plugin_dir: Option<&Path>) -> std::proce
     if let Some(f) = &c.file {
         cmd.env("LVC_FILE", f);
     }
-    cmd.env(
-        "LVC_FILES",
-        c.files
-            .iter()
-            .map(|p| p.to_string_lossy().into_owned())
-            .collect::<Vec<_>>()
-            .join("\n"),
-    );
+    cmd.env("LVC_FILES", c.files.iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>().join("\n"));
     if let Some(o) = &c.other {
         cmd.env("LVC_OTHER_DIR", o);
     }
@@ -620,11 +565,24 @@ pub enum Instr {
     Error(String),
     /// A text field; the answer goes to the plugin function `then`.
     /// `data`: a note the plugin hands itself — it comes back as `ctx.data` in the call `then`.
-    Input { prompt: String, value: String, then: String, data: Option<String> },
+    Input {
+        prompt: String,
+        value: String,
+        then: String,
+        data: Option<String>,
+    },
     /// A yes / no; on yes the plugin function `then` is called.
-    Confirm { title: Option<String>, text: String, then: String, data: Option<String> },
+    Confirm {
+        title: Option<String>,
+        text: String,
+        then: String,
+        data: Option<String>,
+    },
     /// A list; the picked item's `call` is called.
-    Menu { title: String, items: Vec<MenuEntry> },
+    Menu {
+        title: String,
+        items: Vec<MenuEntry>,
+    },
     /// Text (ANSI allowed) for the quick view.
     Preview(String),
     /// A text on the whole screen with its title (the viewer's keys; a diff is coloured): a plugin's long answer.
@@ -632,9 +590,14 @@ pub enum Instr {
     /// A form (a dialog of fields): the plugin asks for several things at once; OK calls `then` with the values.
     Form(FormSpec),
     /// Go to a place a plugin serves (a panel on a connection of a places plugin) in the active panel.
-    Go { remote: String, path: String },
+    Go {
+        remote: String,
+        path: String,
+    },
     /// The panels on this place go back to where they were on this machine (the connection was closed or deleted).
-    Leave { remote: String },
+    Leave {
+        remote: String,
+    },
     /// The plugin's settings changed (it wrote them itself): read them again.
     Reconfigure,
     /// Leave the whole-screen text.
@@ -643,16 +606,38 @@ pub enum Instr {
     Refresh,
     /// A notification: shown for a moment (an error stays longer) and kept in the list of notifications (`oo` → Notifications). `level`: `info`, `warn`
     /// or `error`; `title` says who or what it is about (the plugin's name when empty).
-    Notify { level: String, title: String, text: String },
+    Notify {
+        level: String,
+        title: String,
+        text: String,
+    },
     /// A badge at the right of the title bar, the plugin's own (`text` empty: gone).
-    Badge { text: String, colour: String },
+    Badge {
+        text: String,
+        colour: String,
+    },
     /// The cells of a column a plugin brings, for the names of a folder: `[(text, colour)]` pieces each.
     /// `flags`: per entry, facts the plugin has about it (`unstaged`, `tracked` …) — for the `when` of its buttons.
-    Cells { column: String, dir: PathBuf, remote: Option<String>, cells: Vec<(String, Vec<(String, String)>)>, flags: Vec<(String, Vec<String>)> },
+    Cells {
+        column: String,
+        dir: PathBuf,
+        remote: Option<String>,
+        cells: Vec<(String, Vec<(String, String)>)>,
+        flags: Vec<(String, Vec<String>)>,
+    },
     /// A piece of the path bar: (text, colour) segments for the folder `dir`, written by the bar `bar` of a plugin.
-    Bar { bar: String, dir: PathBuf, remote: Option<String>, segments: Vec<(String, String)> },
+    Bar {
+        bar: String,
+        dir: PathBuf,
+        remote: Option<String>,
+        segments: Vec<(String, String)>,
+    },
     /// What the plugin says of the folder as a whole (`repo`, `staged`, `busy` …): flags for the `when` of its buttons.
-    State { dir: PathBuf, remote: Option<String>, flags: Vec<String> },
+    State {
+        dir: PathBuf,
+        remote: Option<String>,
+        flags: Vec<String>,
+    },
 }
 
 /// One line of a form. `kind` is `text` (typed, with `suggest` as a drop-down on Enter) or `choice` (one of `options`, ← → or Enter). A line with
@@ -781,7 +766,9 @@ pub fn parse_response(text: &str) -> Result<Vec<Instr>, String> {
                 then: need("then")?,
                 data: get("data").map(str::to_string),
             },
-            "confirm" => Instr::Confirm { title: get("title").map(str::to_string), text: need("text")?, then: need("then")?, data: get("data").map(str::to_string) },
+            "confirm" => {
+                Instr::Confirm { title: get("title").map(str::to_string), text: need("text")?, then: need("then")?, data: get("data").map(str::to_string) }
+            }
             "notify" => Instr::Notify { level: get("level").unwrap_or("info").to_string(), title: get("title").unwrap_or("").to_string(), text: need("text")? },
             "go" => Instr::Go { remote: need("remote")?, path: get("path").unwrap_or("").to_string() },
             "leave" => Instr::Leave { remote: need("remote")? },
@@ -799,10 +786,20 @@ pub fn parse_response(text: &str) -> Result<Vec<Instr>, String> {
                         })
                         .unwrap_or_default()
                 };
-                let mut spec = FormSpec { title: get("title").unwrap_or("").to_string(), then: need("then")?, data: get("data").map(str::to_string), note: get("note").unwrap_or("").to_string(), ..Default::default() };
+                let mut spec = FormSpec {
+                    title: get("title").unwrap_or("").to_string(),
+                    then: need("then")?,
+                    data: get("data").map(str::to_string),
+                    note: get("note").unwrap_or("").to_string(),
+                    ..Default::default()
+                };
                 for f in it.get("fields").and_then(|v| v.as_array()).ok_or_else(|| format!("instruction {i}: missing `fields`"))? {
                     let s = |k: &str| f.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
-                    let options = f.get("options").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|o| Some((o.get("label")?.as_str()?.to_string(), o.get("value")?.as_str()?.to_string()))).collect()).unwrap_or_default();
+                    let options = f
+                        .get("options")
+                        .and_then(|v| v.as_array())
+                        .map(|a| a.iter().filter_map(|o| Some((o.get("label")?.as_str()?.to_string(), o.get("value")?.as_str()?.to_string()))).collect())
+                        .unwrap_or_default();
                     spec.fields.push(FormField {
                         id: s("id"),
                         label: s("label"),
@@ -811,7 +808,17 @@ pub fn parse_response(text: &str) -> Result<Vec<Instr>, String> {
                         suggest: pairs(f.get("suggest")),
                         suggest_empty: s("suggest_empty"),
                         options,
-                        when: f.get("when").and_then(|w| w.as_object()).map(|o| o.iter().map(|(k, v)| (k.clone(), v.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default())).collect()).unwrap_or_default(),
+                        when: f
+                            .get("when")
+                            .and_then(|w| w.as_object())
+                            .map(|o| {
+                                o.iter()
+                                    .map(|(k, v)| {
+                                        (k.clone(), v.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default())
+                                    })
+                                    .collect()
+                            })
+                            .unwrap_or_default(),
                         locked: f.get("locked").and_then(|v| v.as_bool()).unwrap_or(false),
                     });
                 }
@@ -824,16 +831,10 @@ pub fn parse_response(text: &str) -> Result<Vec<Instr>, String> {
             "refresh" => Instr::Refresh,
             "badge" => Instr::Badge { text: get("text").unwrap_or("").to_string(), colour: get("colour").unwrap_or("").to_string() },
             "menu" => {
-                let items = it
-                    .get("items")
-                    .and_then(|v| v.as_array())
-                    .ok_or_else(|| format!("instruction {i}: missing `items`"))?;
+                let items = it.get("items").and_then(|v| v.as_array()).ok_or_else(|| format!("instruction {i}: missing `items`"))?;
                 let mut entries = Vec::new();
                 for (j, m) in items.iter().enumerate() {
-                    let (Some(label), Some(call)) = (
-                        m.get("label").and_then(|v| v.as_str()),
-                        m.get("call").and_then(|v| v.as_str()),
-                    ) else {
+                    let (Some(label), Some(call)) = (m.get("label").and_then(|v| v.as_str()), m.get("call").and_then(|v| v.as_str())) else {
                         return Err(format!("instruction {i}: items[{j}] needs `label` and `call`"));
                     };
                     entries.push(MenuEntry {
@@ -845,7 +846,11 @@ pub fn parse_response(text: &str) -> Result<Vec<Instr>, String> {
                         cells: m
                             .get("cells")
                             .and_then(|c| c.as_array())
-                            .map(|a| a.iter().filter_map(|p| Some((p.get(0)?.as_str()?.to_string(), p.get(1).and_then(|c| c.as_str()).unwrap_or("").to_string()))).collect())
+                            .map(|a| {
+                                a.iter()
+                                    .filter_map(|p| Some((p.get(0)?.as_str()?.to_string(), p.get(1).and_then(|c| c.as_str()).unwrap_or("").to_string())))
+                                    .collect()
+                            })
                             .unwrap_or_default(),
                     });
                 }
@@ -859,16 +864,26 @@ pub fn parse_response(text: &str) -> Result<Vec<Instr>, String> {
                 segments: it
                     .get("segments")
                     .and_then(|c| c.as_array())
-                    .map(|a| a.iter().filter_map(|p| Some((p.get(0)?.as_str()?.to_string(), p.get(1).and_then(|c| c.as_str()).unwrap_or("").to_string()))).collect())
+                    .map(|a| {
+                        a.iter().filter_map(|p| Some((p.get(0)?.as_str()?.to_string(), p.get(1).and_then(|c| c.as_str()).unwrap_or("").to_string()))).collect()
+                    })
                     .unwrap_or_default(),
             },
             "state" => Instr::State {
                 dir: PathBuf::from(need("dir")?),
                 remote: it.get("remote").and_then(|r| r.as_str()).map(str::to_string),
-                flags: it.get("flags").and_then(|c| c.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default(),
+                flags: it
+                    .get("flags")
+                    .and_then(|c| c.as_array())
+                    .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+                    .unwrap_or_default(),
             },
             "text" => {
-                let mut t = TextSpec { title: get("title").unwrap_or("").to_string(), diff: it.get("diff").and_then(|v| v.as_bool()).unwrap_or(false), ..Default::default() };
+                let mut t = TextSpec {
+                    title: get("title").unwrap_or("").to_string(),
+                    diff: it.get("diff").and_then(|v| v.as_bool()).unwrap_or(false),
+                    ..Default::default()
+                };
                 match it.get("lines").and_then(|v| v.as_array()) {
                     // each line a string, or a list of [text, colour] pieces
                     Some(ls) => {
@@ -879,7 +894,10 @@ pub fn parse_response(text: &str) -> Result<Vec<Instr>, String> {
                                     t.spans.push(Vec::new());
                                 }
                                 serde_json::Value::Array(a) => {
-                                    let segs: Vec<(String, String)> = a.iter().filter_map(|p| Some((p.get(0)?.as_str()?.to_string(), p.get(1).and_then(|c| c.as_str()).unwrap_or("").to_string()))).collect();
+                                    let segs: Vec<(String, String)> = a
+                                        .iter()
+                                        .filter_map(|p| Some((p.get(0)?.as_str()?.to_string(), p.get(1).and_then(|c| c.as_str()).unwrap_or("").to_string())))
+                                        .collect();
                                     t.lines.push(segs.iter().map(|(s, _)| s.as_str()).collect());
                                     t.spans.push(segs);
                                 }
@@ -892,7 +910,8 @@ pub fn parse_response(text: &str) -> Result<Vec<Instr>, String> {
                     }
                     None => t.lines = need("text")?.lines().map(str::to_string).collect(),
                 }
-                t.anchors = it.get("anchors").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|n| n.as_u64().map(|n| n as usize)).collect()).unwrap_or_default();
+                t.anchors =
+                    it.get("anchors").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|n| n.as_u64().map(|n| n as usize)).collect()).unwrap_or_default();
                 t.current = it.get("current").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
                 t.keys = item_keys(it.get("keys"));
                 t.data = get("data").map(str::to_string);
@@ -907,7 +926,13 @@ pub fn parse_response(text: &str) -> Result<Vec<Instr>, String> {
                             .map(|(name, segs)| {
                                 let segs = segs
                                     .as_array()
-                                    .map(|a| a.iter().filter_map(|p| Some((p.get(0)?.as_str()?.to_string(), p.get(1).and_then(|c| c.as_str()).unwrap_or("").to_string()))).collect())
+                                    .map(|a| {
+                                        a.iter()
+                                            .filter_map(|p| {
+                                                Some((p.get(0)?.as_str()?.to_string(), p.get(1).and_then(|c| c.as_str()).unwrap_or("").to_string()))
+                                            })
+                                            .collect()
+                                    })
                                     .unwrap_or_default();
                                 (name.clone(), segs)
                             })
@@ -917,9 +942,21 @@ pub fn parse_response(text: &str) -> Result<Vec<Instr>, String> {
                 let flags = it
                     .get("flags")
                     .and_then(|c| c.as_object())
-                    .map(|o| o.iter().map(|(n, f)| (n.clone(), f.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default())).collect())
+                    .map(|o| {
+                        o.iter()
+                            .map(|(n, f)| {
+                                (n.clone(), f.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default())
+                            })
+                            .collect()
+                    })
                     .unwrap_or_default();
-                Instr::Cells { column: need("column")?, dir: PathBuf::from(need("dir")?), remote: it.get("remote").and_then(|r| r.as_str()).map(str::to_string), cells, flags }
+                Instr::Cells {
+                    column: need("column")?,
+                    dir: PathBuf::from(need("dir")?),
+                    remote: it.get("remote").and_then(|r| r.as_str()).map(str::to_string),
+                    cells,
+                    flags,
+                }
             }
             other => return Err(format!("instruction {i}: unknown op `{other}`")),
         });
@@ -966,13 +1003,26 @@ mod tests {
         assert!(errs.iter().any(|e| e.contains("a button needs `group` and `button`")));
         assert!(actions.iter().find(|a| a.id == "bad").unwrap().slot.is_none());
         let cols = load_columns(std::slice::from_ref(&dir));
-        assert_eq!(cols, vec![ColumnDef { id: "p.size2".into(), title: "Size 2".into(), plugin: "p".into(), call: "cells".into(), first: false, remote: false, always: false }]);
+        assert_eq!(
+            cols,
+            vec![ColumnDef {
+                id: "p.size2".into(),
+                title: "Size 2".into(),
+                plugin: "p".into(),
+                call: "cells".into(),
+                first: false,
+                remote: false,
+                always: false
+            }]
+        );
         // the answer of a column function
         let r = parse_response(r#"[{"op":"cells","column":"p.size2","dir":"/d","cells":{"a.txt":[["12","green"],["K","comment"]]}}]"#).unwrap();
         // a text on the whole screen
         let t = parse_response(r#"[{"op":"text","title":"diff a b","text":"+x\n-y"}]"#).unwrap();
         assert!(matches!(&t[0], Instr::Text(t) if t.title == "diff a b" && t.lines.iter().any(|l| l.contains("+x"))));
-        assert!(matches!(&r[0], Instr::Cells { column, dir, cells, .. } if column == "p.size2" && dir == std::path::Path::new("/d") && cells[0].0 == "a.txt" && cells[0].1.len() == 2));
+        assert!(
+            matches!(&r[0], Instr::Cells { column, dir, cells, .. } if column == "p.size2" && dir == std::path::Path::new("/d") && cells[0].0 == "a.txt" && cells[0].1.len() == 2)
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1020,18 +1070,10 @@ mod tests {
         assert_eq!(plugins.len(), 1);
         assert_eq!(actions[0].mode, Mode::Control);
         assert!(previewers[0].applies("a.txt"));
-        let c = Ctx {
-            file: None,
-            files: vec![],
-            dir: root.clone(),
-            other: None,
-        };
+        let c = Ctx { file: None, files: vec![], dir: root.clone(), other: None };
         let out = command(&actions[0].command, &c, actions[0].dir.as_deref()).output().unwrap();
         let line = String::from_utf8_lossy(&out.stdout).lines().next().unwrap().to_string();
-        assert_eq!(
-            parse_instr(&line),
-            Some(Instr::Message(format!("hi from {}", root.join("hello").display())))
-        );
+        assert_eq!(parse_instr(&line), Some(Instr::Message(format!("hi from {}", root.join("hello").display()))));
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -1085,12 +1127,7 @@ mod tests {
 
     #[test]
     fn context_json() {
-        let c = Ctx {
-            file: Some(PathBuf::from("/d/a")),
-            files: vec![PathBuf::from("/d/a"), PathBuf::from("/d/b")],
-            dir: PathBuf::from("/d"),
-            other: None,
-        };
+        let c = Ctx { file: Some(PathBuf::from("/d/a")), files: vec![PathBuf::from("/d/a"), PathBuf::from("/d/b")], dir: PathBuf::from("/d"), other: None };
         let j = c.to_json("f", Some("typed"), 1);
         assert_eq!(j["call"], "f");
         assert_eq!(j["arg"], "typed");
@@ -1141,11 +1178,13 @@ mod tests {
 
     #[test]
     fn bar_state_and_flags_are_instructions_and_a_button_has_a_when() {
-        let r = parse_response(r#"[
+        let r = parse_response(
+            r#"[
             {"op":"cells","column":"p.m","dir":"/d","remote":"srv","cells":{"a":[["M","yellow"]]},"flags":{"a":["unstaged","file"]}},
             {"op":"bar","bar":"git","dir":"/d","segments":[[" main","magenta"],[" ~2","yellow"]]},
             {"op":"state","dir":"/d","flags":["repo","dirty"]}
-        ]"#)
+        ]"#,
+        )
         .unwrap();
         assert!(matches!(&r[0], Instr::Cells { remote: Some(s), flags, .. } if s == "srv" && flags[0].1 == ["unstaged", "file"]));
         assert!(matches!(&r[1], Instr::Bar { bar, segments, remote: None, .. } if bar == "git" && segments.len() == 2 && segments[1].1 == "yellow"));

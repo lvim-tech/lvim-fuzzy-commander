@@ -196,9 +196,7 @@ impl App {
         let alt = k.modifiers.contains(KeyModifiers::ALT) && !chord;
         let shift = k.modifiers.contains(KeyModifiers::SHIFT);
         // Ctrl-c <digit>: the F-key, for a terminal (or multiplexer) that keeps the F-keys
-        let fkey = |n: u8| {
-            k.code == KeyCode::F(n) || (chord && k.code == KeyCode::Char(if n == 10 { '0' } else { (b'0' + n) as char }))
-        };
+        let fkey = |n: u8| k.code == KeyCode::F(n) || (chord && k.code == KeyCode::Char(if n == 10 { '0' } else { (b'0' + n) as char }));
         // Ctrl-h / Ctrl-l: the left / right panel (Tab: the other one)
         if ctrl && !chord && matches!(k.code, KeyCode::Char('h') | KeyCode::Char('l')) {
             let want = if k.code == KeyCode::Char('h') { 0 } else { 1 };
@@ -257,11 +255,7 @@ impl App {
             }
         }
         // a user action's key (config [actions] / a plugin): before the built-ins, so it may replace one
-        if let Some(i) = self
-            .actions
-            .iter()
-            .position(|a| a.key.as_ref().is_some_and(|ks| ks.matches(&k, chord)))
-        {
+        if let Some(i) = self.actions.iter().position(|a| a.key.as_ref().is_some_and(|ks| ks.matches(&k, chord))) {
             self.run_action(i, term)?;
             return Ok(());
         }
@@ -408,12 +402,7 @@ impl App {
             KeyCode::Char('a') if chord => {
                 let names: Vec<String> = {
                     let p = self.p();
-                    p.shown
-                        .iter()
-                        .map(|&i| &p.entries[i])
-                        .filter(|e| !e.is_parent())
-                        .map(|e| e.name.clone())
-                        .collect()
+                    p.shown.iter().map(|&i| &p.entries[i]).filter(|e| !e.is_parent()).map(|e| e.name.clone()).collect()
                 };
                 self.pm().marked.extend(names);
             }
@@ -447,7 +436,14 @@ impl App {
             // a terminal that reports Shift-, / Shift-. instead of the characters < / > is understood too
             KeyCode::Char('/') if chord => {
                 self.sync_browse = !self.sync_browse;
-                self.toast(if self.sync_browse { "synchronized browsing on: the other panel follows into and out of directories" } else { "synchronized browsing off" }, false);
+                self.toast(
+                    if self.sync_browse {
+                        "synchronized browsing on: the other panel follows into and out of directories"
+                    } else {
+                        "synchronized browsing off"
+                    },
+                    false,
+                );
             }
             KeyCode::Char('U') if chord => self.redo_last(),
             KeyCode::Char('G') if chord => {
@@ -541,10 +537,7 @@ impl App {
             KeyCode::Char('e') if chord && self.p().is_trash() => {
                 self.dialog = Some(Dialog::Confirm {
                     title: "Empty the trash".into(),
-                    lines: vec![format!(
-                        "Delete all {} item(s) in the trash for good?",
-                        crate::trash::list().len()
-                    )],
+                    lines: vec![format!("Delete all {} item(s) in the trash for good?", crate::trash::list().len())],
                     action: ConfirmAction::EmptyTrash,
                 });
             }
@@ -612,9 +605,7 @@ impl App {
                 let direct = (shift && k.code == KeyCode::F(8)) || self.cfg.delete == Delete::Direct;
                 self.delete(direct);
             }
-            _ if chord => {
-                self.toast("no such command (? lists them)", true)
-            }
+            _ if chord => self.toast("no such command (? lists them)", true),
             _ => {}
         }
         self.pv_follow();

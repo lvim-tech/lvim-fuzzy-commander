@@ -86,7 +86,15 @@ impl Keymap {
             km.groups.push((*g, (*title).to_string()));
             for (k, name) in *keys {
                 if let Some(c) = k.chars().next() {
-                    km.btns.push(Btn { group: *g, sub: None, key: c, label: label(name), what: What::Command((*name).to_string()), id: (*name).to_string(), source: "app".into() });
+                    km.btns.push(Btn {
+                        group: *g,
+                        sub: None,
+                        key: c,
+                        label: label(name),
+                        what: What::Command((*name).to_string()),
+                        id: (*name).to_string(),
+                        source: "app".into(),
+                    });
                 }
             }
         }
@@ -156,7 +164,12 @@ impl Keymap {
         for (i, b) in km.btns.iter().enumerate() {
             // a group that is not the app's may not sit on a key of normal mode
             if !core_groups.contains(&b.group) && RESERVED.contains(b.group) {
-                errs.push(format!("{} is in the group `{}`, but `{}` is a key of normal mode (the moves, the preview, undo, visual mode, search …)", who(b), b.group, b.group));
+                errs.push(format!(
+                    "{} is in the group `{}`, but `{}` is a key of normal mode (the moves, the preview, undo, visual mode, search …)",
+                    who(b),
+                    b.group,
+                    b.group
+                ));
                 continue;
             }
             if b.group == 't' && b.sub.is_none() && tab_numbers.contains(b.key) {

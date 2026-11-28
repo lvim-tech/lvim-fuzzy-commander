@@ -43,13 +43,7 @@ impl Term {
         lvim_fuzzy_ui::keyboard::push(&mut out);
         out.flush()?;
         // Zellij: our pane takes the Ctrl-h / j / k / l of lvim-winnav while lvc shows
-        let term = Term {
-            out,
-            w,
-            h,
-            prev: None,
-            pos: Positioner { inline: false, row: 0 },
-        };
+        let term = Term { out, w, h, prev: None, pos: Positioner { inline: false, row: 0 } };
         term.arm_guard();
         Ok(term)
     }
@@ -85,12 +79,7 @@ impl Term {
         lvim_fuzzy_ui::input::pause();
         // the program run marks the pane itself if it wants the nav keys (Neovim does)
         lvim_fuzzy_ui::keyboard::pop(&mut self.out);
-        queue!(
-            self.out,
-            DisableMouseCapture,
-            terminal::LeaveAlternateScreen,
-            cursor::Show
-        )?;
+        queue!(self.out, DisableMouseCapture, terminal::LeaveAlternateScreen, cursor::Show)?;
         self.out.flush()?;
         lvim_fuzzy_ui::termguard::disarm();
         terminal::disable_raw_mode()
@@ -121,12 +110,7 @@ impl Term {
     pub fn resume(&mut self) -> std::io::Result<()> {
         terminal::enable_raw_mode()?;
         lvim_fuzzy_ui::input::resume();
-        queue!(
-            self.out,
-            terminal::EnterAlternateScreen,
-            cursor::Hide,
-            EnableMouseCapture
-        )?;
+        queue!(self.out, terminal::EnterAlternateScreen, cursor::Hide, EnableMouseCapture)?;
         lvim_fuzzy_ui::keyboard::push(&mut self.out);
         self.out.flush()?;
         self.arm_guard();
@@ -147,12 +131,7 @@ impl Drop for Term {
         let _ = self.out.write_all(&lvim_fuzzy_ui::iconimg::cleanup());
         lvim_fuzzy_ui::media::cleanup_files();
         lvim_fuzzy_ui::keyboard::pop(&mut self.out);
-        let _ = queue!(
-            self.out,
-            DisableMouseCapture,
-            terminal::LeaveAlternateScreen,
-            cursor::Show
-        );
+        let _ = queue!(self.out, DisableMouseCapture, terminal::LeaveAlternateScreen, cursor::Show);
         let _ = self.out.flush();
         let _ = terminal::disable_raw_mode();
         lvim_fuzzy_ui::termguard::disarm();

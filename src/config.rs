@@ -101,7 +101,11 @@ pub enum Kind {
     /// One of these (`<` / `>` step through them).
     Choice(&'static [&'static str]),
     /// A number between `min` and `max`, stepped by `step`.
-    Num { min: i64, max: i64, step: i64 },
+    Num {
+        min: i64,
+        max: i64,
+        step: i64,
+    },
     /// The editors that are installed (and the one set).
     Editor,
     /// The themes in the themes folder (and the one set).
@@ -132,27 +136,104 @@ const SECS: Kind = Kind::Num { min: 1, max: 60, step: 1 };
 
 pub const DEFS: &[Def] = &[
     Def { id: "editor", tab: 0, label: "editor", kind: Kind::Editor, when: "", help: "the program F4 / e opens files with" },
-    Def { id: "preview", tab: 0, label: "preview", kind: Kind::Choice(&["nvim", "file", "off"]), when: "next start", help: "nvim: Neovim shows the file; file: the plain text; off: no preview" },
+    Def {
+        id: "preview",
+        tab: 0,
+        label: "preview",
+        kind: Kind::Choice(&["nvim", "file", "off"]),
+        when: "next start",
+        help: "nvim: Neovim shows the file; file: the plain text; off: no preview",
+    },
     Def { id: "pool", tab: 0, label: "keep a Neovim ready", kind: Kind::Bool, when: "next preview", help: "a Neovim waits so the next preview opens at once" },
     Def { id: "key_hints", tab: 0, label: "key hints after Ctrl-c", kind: Kind::Bool, when: "", help: "the bar of the keys that follow a leader key (v H)" },
     Def { id: "theme", tab: 0, label: "theme", kind: Kind::Theme, when: "next start", help: "a theme of ~/.config/lvim-commander/themes" },
-    Def { id: "cd_on_quit", tab: 1, label: "quitting changes the shell's folder", kind: Kind::Bool, when: "", help: "with the shell function (lvc --zsh): the shell goes to the folder lvc was in; off: only Shift-Enter changes it" },
+    Def {
+        id: "cd_on_quit",
+        tab: 1,
+        label: "quitting changes the shell's folder",
+        kind: Kind::Bool,
+        when: "",
+        help: "with the shell function (lvc --zsh): the shell goes to the folder lvc was in; off: only Shift-Enter changes it",
+    },
     Def { id: "hidden", tab: 1, label: "hidden files", kind: Kind::Bool, when: "", help: "show the files that start with a dot (v h in a panel)" },
     Def { id: "delete", tab: 1, label: "delete goes to", kind: Kind::Choice(&["trash", "direct"]), when: "", help: "trash: recoverable; direct: gone at once" },
-    Def { id: "clipboard_files", tab: 1, label: "copy files to the desktop clipboard", kind: Kind::Bool, when: "", help: "yy / yx also put the files themselves in it, so a browser or a file manager can paste them" },
-    Def { id: "watch", tab: 1, label: "follow changes made outside", kind: Kind::Bool, when: "next start", help: "the panels refresh when another program changes a folder they show" },
-    Def { id: "notifications", tab: 2, label: "show from the level", kind: Kind::Choice(&LEVEL_NAMES), when: "", help: "that level and the ones above it show as a card; the list (o i) keeps all" },
-    Def { id: "notification_cards", tab: 2, label: "cards on the screen at most", kind: Kind::Num { min: 1, max: 8, step: 1 }, when: "", help: "the oldest card goes when there are more" },
-    Def { id: "notification_history", tab: 2, label: "notifications the list keeps", kind: Kind::Num { min: 20, max: 1000, step: 20 }, when: "", help: "the list of o i" },
+    Def {
+        id: "clipboard_files",
+        tab: 1,
+        label: "copy files to the desktop clipboard",
+        kind: Kind::Bool,
+        when: "",
+        help: "yy / yx also put the files themselves in it, so a browser or a file manager can paste them",
+    },
+    Def {
+        id: "watch",
+        tab: 1,
+        label: "follow changes made outside",
+        kind: Kind::Bool,
+        when: "next start",
+        help: "the panels refresh when another program changes a folder they show",
+    },
+    Def {
+        id: "notifications",
+        tab: 2,
+        label: "show from the level",
+        kind: Kind::Choice(&LEVEL_NAMES),
+        when: "",
+        help: "that level and the ones above it show as a card; the list (o i) keeps all",
+    },
+    Def {
+        id: "notification_cards",
+        tab: 2,
+        label: "cards on the screen at most",
+        kind: Kind::Num { min: 1, max: 8, step: 1 },
+        when: "",
+        help: "the oldest card goes when there are more",
+    },
+    Def {
+        id: "notification_history",
+        tab: 2,
+        label: "notifications the list keeps",
+        kind: Kind::Num { min: 20, max: 1000, step: 20 },
+        when: "",
+        help: "the list of o i",
+    },
     Def { id: "notification_seconds.debug", tab: 2, label: "seconds a debug card stays", kind: SECS, when: "", help: "" },
     Def { id: "notification_seconds.info", tab: 2, label: "seconds an info card stays", kind: SECS, when: "", help: "" },
-    Def { id: "notification_seconds.status", tab: 2, label: "seconds a status card stays", kind: SECS, when: "", help: "a status becomes its result when that comes" },
+    Def {
+        id: "notification_seconds.status",
+        tab: 2,
+        label: "seconds a status card stays",
+        kind: SECS,
+        when: "",
+        help: "a status becomes its result when that comes",
+    },
     Def { id: "notification_seconds.success", tab: 2, label: "seconds a success card stays", kind: SECS, when: "", help: "" },
     Def { id: "notification_seconds.warn", tab: 2, label: "seconds a warn card stays", kind: SECS, when: "", help: "" },
     Def { id: "notification_seconds.error", tab: 2, label: "seconds an error card stays", kind: SECS, when: "", help: "" },
-    Def { id: "icons", tab: 3, label: "file icons", kind: Kind::Choice(&["auto", "image", "font"]), when: "next start", help: "auto: Material images where the terminal takes them; image: always; font: Nerd Font glyphs" },
-    Def { id: "zellij_images", tab: 3, label: "images inside Zellij", kind: Kind::Bool, when: "next start", help: "for a Zellij build that takes kitty placeholders" },
-    Def { id: "image_transfer", tab: 3, label: "how a picture reaches the terminal", kind: Kind::Choice(&["file", "direct"]), when: "next start", help: "file: through a temporary file (fast); direct: the bytes through the terminal" },
+    Def {
+        id: "icons",
+        tab: 3,
+        label: "file icons",
+        kind: Kind::Choice(&["auto", "image", "font"]),
+        when: "next start",
+        help: "auto: Material images where the terminal takes them; image: always; font: Nerd Font glyphs",
+    },
+    Def {
+        id: "zellij_images",
+        tab: 3,
+        label: "images inside Zellij",
+        kind: Kind::Bool,
+        when: "next start",
+        help: "for a Zellij build that takes kitty placeholders",
+    },
+    Def {
+        id: "image_transfer",
+        tab: 3,
+        label: "how a picture reaches the terminal",
+        kind: Kind::Choice(&["file", "direct"]),
+        when: "next start",
+        help: "file: through a temporary file (fast); direct: the bytes through the terminal",
+    },
 ];
 
 /// Is `k` a key of the settings file of the panel?
@@ -236,11 +317,7 @@ impl Config {
 
 impl Default for Config {
     fn default() -> Config {
-        let editor = std::env::var("VISUAL")
-            .or_else(|_| std::env::var("EDITOR"))
-            .ok()
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "nvim".into());
+        let editor = std::env::var("VISUAL").or_else(|_| std::env::var("EDITOR")).ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "nvim".into());
         Config {
             theme: None,
             delete: Delete::Trash,
@@ -272,10 +349,7 @@ impl Default for Config {
 }
 
 fn config_home() -> PathBuf {
-    std::env::var_os("XDG_CONFIG_HOME")
-        .filter(|d| !d.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| crate::fsx::home().join(".config"))
+    std::env::var_os("XDG_CONFIG_HOME").filter(|d| !d.is_empty()).map(PathBuf::from).unwrap_or_else(|| crate::fsx::home().join(".config"))
 }
 
 /// `~/.config/lvim-plugins`: the plugins directory every lvim tool shares (lvc, lfz, the picker), one directory
@@ -301,9 +375,7 @@ pub fn themes_dir() -> PathBuf {
 }
 
 pub fn path() -> PathBuf {
-    std::env::var_os("LVIM_COMMANDER_CONFIG")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| config_home().join("lvim-commander/config.toml"))
+    std::env::var_os("LVIM_COMMANDER_CONFIG").map(PathBuf::from).unwrap_or_else(|| config_home().join("lvim-commander/config.toml"))
 }
 
 /// lvim-fuzzy's theme (its config's `theme`), so both programs wear the same one by default.
@@ -1053,8 +1125,16 @@ fn state_from_text(text: &str) -> State {
                 .map(|x| TabSave {
                     name: Some(s(x, "name")).filter(|n| !n.is_empty()),
                     panels: [
-                        PanelSave { dir: PathBuf::from(s(x, "left")), cursor: s(x, "left_cursor"), trash: x.get("left_trash").and_then(toml::Value::as_bool).unwrap_or(false) },
-                        PanelSave { dir: PathBuf::from(s(x, "right")), cursor: s(x, "right_cursor"), trash: x.get("right_trash").and_then(toml::Value::as_bool).unwrap_or(false) },
+                        PanelSave {
+                            dir: PathBuf::from(s(x, "left")),
+                            cursor: s(x, "left_cursor"),
+                            trash: x.get("left_trash").and_then(toml::Value::as_bool).unwrap_or(false),
+                        },
+                        PanelSave {
+                            dir: PathBuf::from(s(x, "right")),
+                            cursor: s(x, "right_cursor"),
+                            trash: x.get("right_trash").and_then(toml::Value::as_bool).unwrap_or(false),
+                        },
                     ],
                     active: x.get("active").and_then(toml::Value::as_integer).unwrap_or(0).clamp(0, 1) as usize,
                     quick: x.get("quick").and_then(toml::Value::as_bool).unwrap_or(false),

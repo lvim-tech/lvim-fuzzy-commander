@@ -339,11 +339,7 @@ impl App {
                 let matches = |f: usize, q: &str, members: &[String]| -> Vec<usize> {
                     let q = q.to_lowercase();
                     let list = if f == 0 { &groups } else { &users };
-                    list.iter()
-                        .enumerate()
-                        .filter(|(_, n)| n.to_lowercase().contains(&q) && (f == 0 || members.contains(n)))
-                        .map(|(i, _)| i)
-                        .collect()
+                    list.iter().enumerate().filter(|(_, n)| n.to_lowercase().contains(&q) && (f == 0 || members.contains(n))).map(|(i, _)| i).collect()
                 };
                 if let Some((mut q, mut sel)) = open.take() {
                     // a drop-down is open: j / k (↑ ↓, Ctrl-n / Ctrl-p) move, typing filters, Enter picks
@@ -413,7 +409,10 @@ impl App {
                         KeyCode::Enter | KeyCode::Char(' ') if focus == 2 => {
                             let spec = format!("{}:{}", users[user], groups[group]);
                             let act = match &remote {
-                                Some(ids) => InputAction::RemoteChown { remote: ids.remote.clone(), paths: paths.iter().map(|p| p.to_string_lossy().into_owned()).collect() },
+                                Some(ids) => InputAction::RemoteChown {
+                                    remote: ids.remote.clone(),
+                                    paths: paths.iter().map(|p| p.to_string_lossy().into_owned()).collect(),
+                                },
                                 None => InputAction::Chown(paths),
                             };
                             return self.submit(act, spec, term);
@@ -424,16 +423,7 @@ impl App {
                 }
                 self.dialog = Some(Dialog::Owner { paths, users, groups, user, group, members, remote, focus, open });
             }
-            Dialog::Mode {
-                paths,
-                remote,
-                mut value,
-                mut cur,
-                base,
-                is_dir,
-                mut bits,
-                mut focus,
-            } => {
+            Dialog::Mode { paths, remote, mut value, mut cur, base, is_dir, mut bits, mut focus } => {
                 let chars: Vec<char> = value.chars().collect();
                 let mut edited = false;
                 match k.code {
@@ -514,12 +504,7 @@ impl App {
                 }
                 self.dialog = Some(Dialog::Mode { paths, remote, value, cur, base, is_dir, bits, focus });
             }
-            Dialog::Input {
-                title,
-                mut value,
-                mut cur,
-                action,
-            } => {
+            Dialog::Input { title, mut value, mut cur, action } => {
                 let chars: Vec<char> = value.chars().collect();
                 let mut action = action;
                 let mut title = title;
@@ -625,12 +610,7 @@ impl App {
                     }
                     _ => {}
                 }
-                self.dialog = Some(Dialog::Input {
-                    title,
-                    value,
-                    cur,
-                    action,
-                });
+                self.dialog = Some(Dialog::Input { title, value, cur, action });
             }
         }
         Ok(())
@@ -660,11 +640,7 @@ impl App {
         } else {
             PathBuf::from(s)
         };
-        if p.is_absolute() {
-            p
-        } else {
-            self.p().dir().unwrap_or(Path::new("/")).join(p)
-        }
+        if p.is_absolute() { p } else { self.p().dir().unwrap_or(Path::new("/")).join(p) }
     }
 
     pub(super) fn submit(&mut self, action: InputAction, value: String, term: &mut Term) -> std::io::Result<()> {
@@ -681,7 +657,7 @@ impl App {
                         if !existed {
                             self.redo.clear();
                             self.redo.clear();
-                        self.undo.push(vec![ops::Undo::Created(p.clone())]);
+                            self.undo.push(vec![ops::Undo::Created(p.clone())]);
                         }
                         self.pm().reload();
                         if let Some(n) = p.file_name() {
@@ -832,10 +808,7 @@ impl App {
                 match std::fs::rename(&from, &to) {
                     Ok(()) => {
                         self.redo.clear();
-                        self.undo.push(vec![ops::Undo::Moved {
-                            from: from.clone(),
-                            to: to.clone(),
-                        }]);
+                        self.undo.push(vec![ops::Undo::Moved { from: from.clone(), to: to.clone() }]);
                         self.pm().reload();
                         self.pm().select_name(value.trim());
                     }
@@ -872,11 +845,7 @@ impl App {
                         t.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
                     };
                     let link = if Path::new(&name).is_absolute() { PathBuf::from(&name) } else { dir.join(&name) };
-                    let pointee = if relative {
-                        relative_path(link.parent().unwrap_or(&dir), t)
-                    } else {
-                        t.clone()
-                    };
+                    let pointee = if relative { relative_path(link.parent().unwrap_or(&dir), t) } else { t.clone() };
                     match std::os::unix::fs::symlink(&pointee, &link) {
                         Ok(()) => made.push(link),
                         Err(e) => errs.push(format!("{}: {e}", link.display())),

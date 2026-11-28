@@ -75,11 +75,8 @@ fn main() {
                 std::process::exit(2);
             };
             let line = args[2..].join(" ");
-            let pids: Vec<u32> = if who == "all" {
-                instances::peers().iter().map(|p| p.pid).collect()
-            } else {
-                who.parse().map(|p| vec![p]).unwrap_or_default()
-            };
+            let pids: Vec<u32> =
+                if who == "all" { instances::peers().iter().map(|p| p.pid).collect() } else { who.parse().map(|p| vec![p]).unwrap_or_default() };
             let mut bad = false;
             for pid in pids {
                 if let Err(e) = instances::send(pid, std::slice::from_ref(&line)) {
@@ -304,7 +301,9 @@ fn main() {
             // what cd chose to print; else, with --print-dir, the directory it was left in
             let text = if !o.print.is_empty() {
                 o.print.iter().map(|l| format!("{l}\n")).collect::<String>()
-            } else if (print_dir || (o.cd_on_quit && std::env::var_os("LVC_OUT").is_some())) && let Some(d) = o.dir {
+            } else if (print_dir || (o.cd_on_quit && std::env::var_os("LVC_OUT").is_some()))
+                && let Some(d) = o.dir
+            {
                 format!("{}\n", d.display())
             } else {
                 String::new()

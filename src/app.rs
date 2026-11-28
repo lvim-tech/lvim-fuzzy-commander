@@ -2,13 +2,13 @@
 //! keys that drive them.
 
 mod buttons;
+mod dialogs;
+mod draw;
+mod jobs;
 pub mod keymap;
+mod keys;
 mod pluginapi;
 mod remote;
-mod dialogs;
-mod jobs;
-mod keys;
-mod draw;
 
 pub use keymap::{Btn, Keymap, Pos, What, parse_pos};
 use std::path::{Path, PathBuf};
@@ -58,27 +58,57 @@ enum InputAction {
     Chown(Vec<PathBuf>),
     Compress(PathBuf, Vec<String>),
     /// links to these in this directory; `relative`: the link holds a relative path (Tab toggles)
-    Symlink { targets: Vec<PathBuf>, dir: PathBuf, relative: bool },
+    Symlink {
+        targets: Vec<PathBuf>,
+        dir: PathBuf,
+        relative: bool,
+    },
     /// the permissions of these remote paths
-    RemoteChmod { remote: String, paths: Vec<String> },
+    RemoteChmod {
+        remote: String,
+        paths: Vec<String>,
+    },
     /// the owner and group of these remote paths
-    RemoteChown { remote: String, paths: Vec<String> },
+    RemoteChown {
+        remote: String,
+        paths: Vec<String>,
+    },
     /// a symbolic link in a remote directory to this path
-    RemoteLink { remote: String, dir: String, target: String },
+    RemoteLink {
+        remote: String,
+        dir: String,
+        target: String,
+    },
     /// a new file / directory in a remote directory (a name ending in / is a directory)
-    RemoteNew { remote: String, dir: String },
+    RemoteNew {
+        remote: String,
+        dir: String,
+    },
     /// rename inside a remote
-    RemoteRename { remote: String, path: String },
+    RemoteRename {
+        remote: String,
+        path: String,
+    },
     /// the buffer pasted with a target the user edits (may end in a rename mask); `cut`: the buffer is emptied
     PasteTo(Vec<PathBuf>, bool),
     /// where a symbolic link points now (the link at this path of this machine is made again)
-    Retarget { path: PathBuf },
+    Retarget {
+        path: PathBuf,
+    },
     /// the same for a link on a remote
-    RemoteRetarget { remote: String, path: String },
+    RemoteRetarget {
+        remote: String,
+        path: String,
+    },
     /// a name for the place the panel is in, kept as a bookmark (`remote`: it is a directory of that remote)
-    BookmarkAdd { remote: Option<String>, path: String },
+    BookmarkAdd {
+        remote: Option<String>,
+        path: String,
+    },
     /// a new name for a kept bookmark
-    BookmarkRename { old: String },
+    BookmarkRename {
+        old: String,
+    },
 }
 
 /// A row of the info dialog: a label and the value's pieces, each with the theme colour it is drawn in (`mode`: the
@@ -117,7 +147,10 @@ enum ConfirmAction {
     Plugin(PluginCall),
     Delete(Vec<PathBuf>, bool),
     /// delete these (path, is a directory) of a remote for good
-    RemoteRm { remote: String, items: Vec<(String, bool)> },
+    RemoteRm {
+        remote: String,
+        items: Vec<(String, bool)>,
+    },
     /// delete a saved connection
     Purge(Vec<crate::trash::Item>),
     EmptyTrash,
@@ -126,11 +159,22 @@ enum ConfirmAction {
 enum Dialog {
     /// A form a plugin asked for (`form` instruction): the fields (some only for some values of another), what is typed, the line in focus (the fields
     /// that show, then OK and Cancel), an open drop-down, and the plugin to call with the values.
-    Form { spec: crate::plugins::FormSpec, vals: std::collections::BTreeMap<String, String>, focus: usize, open: Option<SiteList>, from: PluginCall },
+    Form {
+        spec: crate::plugins::FormSpec,
+        vals: std::collections::BTreeMap<String, String>,
+        focus: usize,
+        open: Option<SiteList>,
+        from: PluginCall,
+    },
     /// `vi`: the facts of a file, each in its own colour
-    Info { title: String, rows: Vec<InfoRow> },
+    Info {
+        title: String,
+        rows: Vec<InfoRow>,
+    },
     /// the task manager: the running operations; `x` cancels the selected one
-    Tasks { sel: usize },
+    Tasks {
+        sel: usize,
+    },
     Input {
         title: String,
         value: String,
@@ -182,13 +226,25 @@ enum Dialog {
         open: Option<(String, usize)>,
     },
     /// Ctrl-c v: the columns beside the names, as ticks (they change at once).
-    Columns { sel: usize },
+    Columns {
+        sel: usize,
+    },
     /// `oS`: the settings that are kept (which notifications show, the key hints, the desktop clipboard): a tick each, written as it is ticked
-    Settings { tab: usize, sel: usize },
+    Settings {
+        tab: usize,
+        sel: usize,
+    },
     /// A list to pick from with a search field (`/` or Ctrl-f types, Esc stops typing): the bookmarks. The keys of the list's items work
     /// when it is not typed in (Enter, `o`, `d`, `r` …).
     /// `cells`: for a list whose rows are columns (a plugin's), one row of (text, colour) per item, aligned under each other; else empty.
-    Pick { title: String, items: Vec<(String, MenuItem)>, cells: Vec<Vec<(String, String)>>, query: String, sel: usize, typing: bool },
+    Pick {
+        title: String,
+        items: Vec<(String, MenuItem)>,
+        cells: Vec<Vec<(String, String)>>,
+        query: String,
+        sel: usize,
+        typing: bool,
+    },
     /// A list to pick from: the user actions (F9), the git lists.
     Menu {
         title: String,
@@ -198,9 +254,7 @@ enum Dialog {
 }
 
 /// The ticks of the permissions dialog: owner r w x, group r w x, others r w x, setuid, setgid, sticky.
-const MODE_BITS: [u32; 12] = [
-    0o400, 0o200, 0o100, 0o040, 0o020, 0o010, 0o004, 0o002, 0o001, 0o4000, 0o2000, 0o1000,
-];
+const MODE_BITS: [u32; 12] = [0o400, 0o200, 0o100, 0o040, 0o020, 0o010, 0o004, 0o002, 0o001, 0o4000, 0o2000, 0o1000];
 
 #[derive(Clone, Debug)]
 enum MenuItem {
@@ -354,34 +408,114 @@ const CHORDS: &[(&str, &str, u8, &str)] = &[
 /// A group of commands: its key, its title, and its (key, command) pairs.
 pub type Group = (char, &'static str, &'static [(&'static str, &'static str)]);
 pub const GROUPS: &[Group] = &[
-    ('t', "tabs", &[
-        ("N", "new-tab"), ("n", "tab-next"), ("p", "tab-prev"), ("d", "close-tab"), ("e", "rename-tab"),
-        ("<", "tab-left"), (">", "tab-right"), ("i", "instances"),
-    ]),
+    (
+        't',
+        "tabs",
+        &[
+            ("N", "new-tab"),
+            ("n", "tab-next"),
+            ("p", "tab-prev"),
+            ("d", "close-tab"),
+            ("e", "rename-tab"),
+            ("<", "tab-left"),
+            (">", "tab-right"),
+            ("i", "instances"),
+        ],
+    ),
     ('m', "marks", &[("a", "mark-all"), ("*", "invert-marks"), ("+", "mark-glob"), ("-", "unmark-glob")]),
-    ('a', "actions", &[
-        ("z", "compress"), ("e", "extract"), ("m", "chmod"), ("o", "chown"), ("L", "symlink"), ("l", "retarget"), ("x", "shell"),
-        ("u", "undo"), ("U", "redo"), ("s", "subshell"), ("r", "restore"), ("E", "empty-trash"), ("q", "exit"),
-    ]),
+    (
+        'a',
+        "actions",
+        &[
+            ("z", "compress"),
+            ("e", "extract"),
+            ("m", "chmod"),
+            ("o", "chown"),
+            ("L", "symlink"),
+            ("l", "retarget"),
+            ("x", "shell"),
+            ("u", "undo"),
+            ("U", "redo"),
+            ("s", "subshell"),
+            ("r", "restore"),
+            ("E", "empty-trash"),
+            ("q", "exit"),
+        ],
+    ),
     ('y', "yank", &[("y", "yank"), ("x", "cut"), ("p", "copy-path"), ("n", "copy-name"), ("d", "copy-dir")]),
-    ('p', "paste", &[
-        ("p", "paste"), ("o", "paste-other"), ("l", "paste-link"), ("h", "paste-hard"), ("r", "paste-rename"),
-        ("c", "paste-copy"), ("m", "paste-clipboard"), ("v", "buffer-view"), ("d", "buffer-drop"),
-    ]),
+    (
+        'p',
+        "paste",
+        &[
+            ("p", "paste"),
+            ("o", "paste-other"),
+            ("l", "paste-link"),
+            ("h", "paste-hard"),
+            ("r", "paste-rename"),
+            ("c", "paste-copy"),
+            ("m", "paste-clipboard"),
+            ("v", "buffer-view"),
+            ("d", "buffer-drop"),
+        ],
+    ),
     ('f', "find", &[("f", "find"), ("g", "grep")]),
-    ('g', "go", &[
-        ("g", "top"), ("c", "goto"), ("t", "trash-view"), ("[", "back"), ("]", "forward"),
-        ("o", "dir-to-other"), ("i", "here-to-other"), ("G", "local"), ("?", "keys-help"),
-    ]),
-    ('o', "operations", &[
-        ("c", "copy"), ("m", "move"), ("r", "refresh"), ("R", "rename-tab"), ("N", "rename"), ("s", "here-to-other"), ("n", "new"), ("e", "edit"), ("d", "trash"), ("D", "delete"),
-        ("o", "menu"), ("t", "tasks"), ("p", "cd"), ("i", "notifications"), ("S", "settings"),
-    ]),
+    (
+        'g',
+        "go",
+        &[
+            ("g", "top"),
+            ("c", "goto"),
+            ("t", "trash-view"),
+            ("[", "back"),
+            ("]", "forward"),
+            ("o", "dir-to-other"),
+            ("i", "here-to-other"),
+            ("G", "local"),
+            ("?", "keys-help"),
+        ],
+    ),
+    (
+        'o',
+        "operations",
+        &[
+            ("c", "copy"),
+            ("m", "move"),
+            ("r", "refresh"),
+            ("R", "rename-tab"),
+            ("N", "rename"),
+            ("s", "here-to-other"),
+            ("n", "new"),
+            ("e", "edit"),
+            ("d", "trash"),
+            ("D", "delete"),
+            ("o", "menu"),
+            ("t", "tasks"),
+            ("p", "cd"),
+            ("i", "notifications"),
+            ("S", "settings"),
+        ],
+    ),
     ('b', "bookmarks", &[("a", "bookmark-add"), ("d", "bookmark-delete"), ("l", "bookmarks"), ("r", "bookmark-rename")]),
-    ('v', "view", &[
-        ("v", "view"), ("i", "info"), ("z", "zoom"), ("f", "viewer"), ("d", "compare"), ("b", "sync"), ("c", "columns"), ("l", "long"), ("h", "hidden"), ("s", "sort"), ("S", "reverse"),
-        ("w", "swap"), ("r", "reload"), ("H", "hints"),
-    ]),
+    (
+        'v',
+        "view",
+        &[
+            ("v", "view"),
+            ("i", "info"),
+            ("z", "zoom"),
+            ("f", "viewer"),
+            ("d", "compare"),
+            ("b", "sync"),
+            ("c", "columns"),
+            ("l", "long"),
+            ("h", "hidden"),
+            ("s", "sort"),
+            ("S", "reverse"),
+            ("w", "swap"),
+            ("r", "reload"),
+            ("H", "hints"),
+        ],
+    ),
 ];
 
 /// An archive being unpacked into the cache so a panel can enter it.
@@ -531,7 +665,9 @@ impl App {
                     return false;
                 }
                 let place = if self.p().is_trash() { 2 } else { 1 };
-                self.fkeys.iter().any(|(n, _, _)| n == name) || name == "top" || CHORDS.iter().filter(|(_, _, _, n)| n == name).any(|(_, _, p, _)| *p == 0 || *p == place)
+                self.fkeys.iter().any(|(n, _, _)| n == name)
+                    || name == "top"
+                    || CHORDS.iter().filter(|(_, _, _, n)| n == name).any(|(_, _, p, _)| *p == 0 || *p == place)
             }
             What::Action(i) => self.actions.get(*i).is_none_or(|a| self.when_ok(a)),
         }
@@ -558,7 +694,13 @@ pub fn core_label(name: &str, delete: Delete) -> String {
     match name {
         "view" => "quick view".into(),
         "top" => "top".into(),
-        "trash" => if delete == Delete::Trash { "trash".into() } else { "delete".into() },
+        "trash" => {
+            if delete == Delete::Trash {
+                "trash".into()
+            } else {
+                "delete".into()
+            }
+        }
         "delete" => "erase".into(),
         _ => CHORDS.iter().find(|(_, _, _, n)| *n == name).map(|(_, lab, _, _)| lab.to_string()).unwrap_or_else(|| name.to_string()),
     }
@@ -1004,10 +1146,7 @@ impl App {
             look,
         };
         if !notes.is_empty() {
-            app.dialog = Some(Dialog::Message {
-                title: "Config".into(),
-                lines: notes,
-            });
+            app.dialog = Some(Dialog::Message { title: "Config".into(), lines: notes });
         }
         app
     }
@@ -1027,7 +1166,13 @@ impl App {
     /// A short message of the app: an error is red, one that ends in `…` is a status (something is on its way), the rest are info.
     fn toast(&mut self, text: impl Into<String>, error: bool) {
         let text = text.into();
-        let level = if error { 5 } else if text.ends_with('…') { 2 } else { 1 };
+        let level = if error {
+            5
+        } else if text.ends_with('…') {
+            2
+        } else {
+            1
+        };
         self.notify_at(level, "", &text);
     }
 
@@ -1112,7 +1257,13 @@ impl App {
 
     fn notify_at(&mut self, level: u8, who: &str, text: &str) {
         let time: String = fsx::iso_now().chars().skip(11).take(8).collect();
-        let t = Toast { level, title: who.to_string(), text: text.to_string(), time, until: Instant::now() + Duration::from_secs(self.cfg.notify_secs[level as usize]) };
+        let t = Toast {
+            level,
+            title: who.to_string(),
+            text: text.to_string(),
+            time,
+            until: Instant::now() + Duration::from_secs(self.cfg.notify_secs[level as usize]),
+        };
         // the same thing said again replaces the card (a status becomes its result, a repeated one does not pile up)
         // a level the settings hide is not shown as a card, but the list (`oi`) keeps it
         if level as usize >= self.cfg.notify_min {
@@ -1154,7 +1305,12 @@ impl App {
         let mut cells = Vec::new();
         for n in self.notes.iter().rev() {
             let (name, _, glyph, colour) = LEVELS[n.level as usize];
-            cells.push(vec![(n.time.clone(), "comment".into()), (format!("{glyph} {name}"), colour.into()), (n.title.clone(), "purple".into()), (n.text.clone(), String::new())]);
+            cells.push(vec![
+                (n.time.clone(), "comment".into()),
+                (format!("{glyph} {name}"), colour.into()),
+                (n.title.clone(), "purple".into()),
+                (n.text.clone(), String::new()),
+            ]);
             items.push((format!("{} {name} {} {}", n.time, n.title, n.text), MenuItem::Note));
         }
         self.dialog = Some(Dialog::Pick { title: "Notifications".into(), items, cells, query: String::new(), sel: 0, typing: false });
@@ -1239,7 +1395,10 @@ impl App {
 
     /// The label of a column in the columns list: a built-in one, or the title a plugin gave its column.
     fn col_label(&self, key: &str) -> String {
-        crate::config::Cols::label(key).map(str::to_string).or_else(|| self.columns.iter().find(|c| c.id == key).map(|c| format!("{} (plugin {})", c.title, c.plugin))).unwrap_or_else(|| key.to_string())
+        crate::config::Cols::label(key)
+            .map(str::to_string)
+            .or_else(|| self.columns.iter().find(|c| c.id == key).map(|c| format!("{} (plugin {})", c.title, c.plugin)))
+            .unwrap_or_else(|| key.to_string())
     }
 
     // ── the loop ────────────────────────────────────────────────────────────────────────────────────
@@ -1248,14 +1407,7 @@ impl App {
         // listen for the other instances: their lines arrive as a control action's
         let (tx, wake) = (self.act_tx.clone(), self.wake_tx.clone());
         self._server = crate::instances::serve(self.status.clone(), move |lines| {
-            let _ = tx.send(ActionDone {
-                title: "lvim-fuzzy-commander".into(),
-                lines,
-                control: true,
-                reload: false,
-                ok: true,
-                err: String::new(),
-            });
+            let _ = tx.send(ActionDone { title: "lvim-fuzzy-commander".into(), lines, control: true, reload: false, ok: true, err: String::new() });
             let _ = wake.send(());
         });
         // keys and background work arrive on one channel: the loop sleeps until either, and wakes at once
@@ -1276,8 +1428,7 @@ impl App {
             }
             {
                 let dir = |p: &Panel| p.dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
-                *self.status.lock().unwrap() =
-                    format!("{}\t{}\t{}\t{}", std::process::id(), dir(&self.panels[0]), dir(&self.panels[1]), self.active);
+                *self.status.lock().unwrap() = format!("{}\t{}\t{}\t{}", std::process::id(), dir(&self.panels[0]), dir(&self.panels[1]), self.active);
             }
             self.pump_job();
             self.remote_sync();
@@ -1346,11 +1497,7 @@ impl App {
             n.quit();
         }
         self.stop_procs();
-        Ok(Outcome {
-            dir: self.p().dir().map(Path::to_path_buf),
-            cd_on_quit: self.cfg.cd_on_quit,
-            print: self.print_out.take().unwrap_or_default(),
-        })
+        Ok(Outcome { dir: self.p().dir().map(Path::to_path_buf), cd_on_quit: self.cfg.cd_on_quit, print: self.print_out.take().unwrap_or_default() })
     }
 
     /// What other programs changed: watch the directories shown now (the panels', the quick view's, the
@@ -1418,11 +1565,12 @@ impl App {
     fn note_recent(&mut self) {
         for i in 0..2 {
             if let Some(d) = self.panels[i].dir().map(Path::to_path_buf)
-                && self.recent.first() != Some(&d) {
-                    self.recent.retain(|p| p != &d);
-                    self.recent.insert(0, d);
-                    self.recent.truncate(30);
-                }
+                && self.recent.first() != Some(&d)
+            {
+                self.recent.retain(|p| p != &d);
+                self.recent.insert(0, d);
+                self.recent.truncate(30);
+            }
         }
     }
 
@@ -1528,7 +1676,9 @@ impl App {
                 KeyCode::Tab => Some('\t'),
                 _ => None,
             };
-            if let Some(c) = c && self.text_key(c) {
+            if let Some(c) = c
+                && self.text_key(c)
+            {
                 return Ok(());
             }
         }
@@ -1663,7 +1813,13 @@ impl App {
         use crate::config::{PanelSave, TabSave};
         let panel = |p: &Panel| PanelSave {
             // a panel in the trash keeps the directory it came from (home when it has none)
-            dir: p.archive.as_ref().and_then(|a| a.archive.parent().map(Path::to_path_buf)).or_else(|| p.dir().map(Path::to_path_buf)).or_else(|| p.last_dir()).unwrap_or_else(fsx::home),
+            dir: p
+                .archive
+                .as_ref()
+                .and_then(|a| a.archive.parent().map(Path::to_path_buf))
+                .or_else(|| p.dir().map(Path::to_path_buf))
+                .or_else(|| p.last_dir())
+                .unwrap_or_else(fsx::home),
             cursor: p.current().map(|e| e.name.clone()).filter(|n| n != "..").unwrap_or_default(),
             trash: p.is_trash(),
         };
@@ -1786,7 +1942,11 @@ impl App {
     /// The marked remote entries of the active panel (or the one under the cursor): (path in the remote, is a directory).
     fn remote_items(&self) -> Vec<(String, bool)> {
         let p = self.p();
-        let names: Vec<String> = if p.marked.is_empty() { p.current().filter(|e| !e.is_parent()).map(|e| e.name.clone()).into_iter().collect() } else { p.marked.iter().cloned().collect() };
+        let names: Vec<String> = if p.marked.is_empty() {
+            p.current().filter(|e| !e.is_parent()).map(|e| e.name.clone()).into_iter().collect()
+        } else {
+            p.marked.iter().cloned().collect()
+        };
         p.entries.iter().filter(|e| names.contains(&e.name)).filter_map(|e| p.remote_path_of(e).map(|rp| (rp, e.is_dir()))).collect()
     }
 
@@ -1823,7 +1983,11 @@ impl App {
         let place = if other { self.other().place.clone() } else { self.p().place.clone() };
         let mv = buf.cut && !as_copy;
         let kind = if mv { JobKind::Move } else { JobKind::Copy };
-        let label = if buf.paths.len() == 1 { buf.paths[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() } else { format!("{} items", buf.paths.len()) };
+        let label = if buf.paths.len() == 1 {
+            buf.paths[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+        } else {
+            format!("{} items", buf.paths.len())
+        };
         let started = match (&buf.remote, place) {
             (_, Place::Trash) => {
                 self.toast("not into the trash", true);
@@ -1844,7 +2008,9 @@ impl App {
                         vec!["put".to_string(), remote.clone(), crate::panel::remote_join(&path, &name), s.to_string_lossy().into_owned()]
                     })
                     .collect();
-                let then = mv.then(|| format!("rm -rf -- {}", buf.paths.iter().map(|s| lvim_fuzzy_plugin::types::quote(&s.to_string_lossy())).collect::<Vec<_>>().join(" ")));
+                let then = mv.then(|| {
+                    format!("rm -rf -- {}", buf.paths.iter().map(|s| lvim_fuzzy_plugin::types::quote(&s.to_string_lossy())).collect::<Vec<_>>().join(" "))
+                });
                 self.remote_job(kind, label, steps, then).is_some()
             }
             // remote files down into a local directory
@@ -1879,7 +2045,8 @@ impl App {
             }
             // to another remote (or a copy inside one): through a temporary copy on this machine
             (Some(r1), Place::Remote { remote: r2, path }) => {
-                let items: Vec<(String, bool)> = buf.paths.iter().enumerate().map(|(i, p)| (p.to_string_lossy().into_owned(), buf.dirs.get(i).copied().unwrap_or(false))).collect();
+                let items: Vec<(String, bool)> =
+                    buf.paths.iter().enumerate().map(|(i, p)| (p.to_string_lossy().into_owned(), buf.dirs.get(i).copied().unwrap_or(false))).collect();
                 self.relay_remote(r1, &items, &r2, &path, mv);
                 true
             }
@@ -1904,11 +2071,7 @@ impl App {
     /// `pl`: symbolic links to the buffer's items in this directory (the links dialog: Tab toggles relative).
     fn paste_links(&mut self) {
         let Some((buf, dir)) = self.paste_target(false) else { return };
-        let name = if buf.paths.len() == 1 {
-            buf.paths[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
-        } else {
-            String::new()
-        };
+        let name = if buf.paths.len() == 1 { buf.paths[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() } else { String::new() };
         let title = symlink_title(buf.paths.len(), false);
         self.input(&title, &name, InputAction::Symlink { targets: buf.paths, dir, relative: false });
     }
@@ -1952,7 +2115,8 @@ impl App {
             return;
         };
         // files copied in another program are offered as `text/uri-list`: asked for first; else the text that is there
-        let uri_args: Vec<&str> = if prog == "wl-paste" { vec!["-n", "--type", "text/uri-list"] } else { vec!["-selection", "clipboard", "-t", "text/uri-list", "-o"] };
+        let uri_args: Vec<&str> =
+            if prog == "wl-paste" { vec!["-n", "--type", "text/uri-list"] } else { vec!["-selection", "clipboard", "-t", "text/uri-list", "-o"] };
         let text = std::process::Command::new(prog)
             .args(&uri_args)
             .output()
@@ -1985,7 +2149,12 @@ impl App {
             self.toast("the buffer is empty (yy copies, yx cuts)", false);
             return;
         }
-        let title = format!("Buffer: {} item(s) to {}{}", buf.paths.len(), if buf.cut { "move" } else { "copy" }, buf.remote.as_ref().map(|r| format!(" — on {r}")).unwrap_or_default());
+        let title = format!(
+            "Buffer: {} item(s) to {}{}",
+            buf.paths.len(),
+            if buf.cut { "move" } else { "copy" },
+            buf.remote.as_ref().map(|r| format!(" — on {r}")).unwrap_or_default()
+        );
         let lines = buf.paths.iter().map(|p| if buf.remote.is_some() { p.to_string_lossy().into_owned() } else { fsx::tilde(p) }).collect();
         self.dialog = Some(Dialog::Message { title, lines });
     }
@@ -2008,8 +2177,7 @@ impl App {
         };
         let mut counts = [0usize; 2];
         for (i, (mine, other)) in [(&a, &b), (&b, &a)].into_iter().enumerate() {
-            let marks: std::collections::BTreeSet<String> =
-                mine.iter().filter(|(n, f)| differs(f, other.get(*n))).map(|(n, _)| n.clone()).collect();
+            let marks: std::collections::BTreeSet<String> = mine.iter().filter(|(n, f)| differs(f, other.get(*n))).map(|(n, _)| n.clone()).collect();
             counts[i] = marks.len();
             self.panels[i].marked = marks;
         }
@@ -2136,10 +2304,7 @@ impl App {
         rows.push(InfoRow { label: "modified", value: when(md.modified()) });
         rows.push(InfoRow { label: "accessed", value: when(md.accessed()) });
         rows.push(InfoRow { label: "created", value: when(md.created()) });
-        rows.push(InfoRow {
-            label: "inode",
-            value: vec![(md.ino().to_string(), "cyan"), ("  links ".into(), "magenta"), (md.nlink().to_string(), "orange")],
-        });
+        rows.push(InfoRow { label: "inode", value: vec![(md.ino().to_string(), "cyan"), ("  links ".into(), "magenta"), (md.nlink().to_string(), "orange")] });
         self.dialog = Some(Dialog::Info { title: "Info".into(), rows });
     }
 
@@ -2221,11 +2386,7 @@ impl App {
         if targets.is_empty() {
             return;
         }
-        let name = if targets.len() == 1 {
-            targets[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
-        } else {
-            String::new()
-        };
+        let name = if targets.len() == 1 { targets[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() } else { String::new() };
         let title = symlink_title(targets.len(), false);
         self.input(&title, &name, InputAction::Symlink { targets, dir, relative: false });
     }
@@ -2404,12 +2565,7 @@ impl App {
     }
 
     fn input(&mut self, title: &str, value: &str, action: InputAction) {
-        self.dialog = Some(Dialog::Input {
-            title: title.into(),
-            value: value.into(),
-            cur: value.chars().count(),
-            action,
-        });
+        self.dialog = Some(Dialog::Input { title: title.into(), value: value.into(), cur: value.chars().count(), action });
     }
 
     fn confirmed(&mut self, action: ConfirmAction) {
@@ -2466,10 +2622,7 @@ impl App {
         if errs.is_empty() {
             self.toast(format!("{} {what}", n), false);
         } else {
-            self.dialog = Some(Dialog::Message {
-                title: format!("{} failed", errs.len()),
-                lines: errs,
-            });
+            self.dialog = Some(Dialog::Message { title: format!("{} failed", errs.len()), lines: errs });
         }
     }
 
@@ -2494,20 +2647,10 @@ impl App {
             Some(d) => fsx::tilde(d),
             None => String::new(),
         };
-        let what = if src.len() == 1 {
-            src[0]
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default()
-        } else {
-            format!("{} items", src.len())
-        };
+        let what =
+            if src.len() == 1 { src[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() } else { format!("{} items", src.len()) };
         let title = format!("{} {what} to", if mv { "Move" } else { "Copy" });
-        let act = if mv {
-            InputAction::MoveTo(src)
-        } else {
-            InputAction::CopyTo(src)
-        };
+        let act = if mv { InputAction::MoveTo(src) } else { InputAction::CopyTo(src) };
         self.input(&title, &dest, act);
     }
 
@@ -2550,18 +2693,10 @@ impl App {
         if t.is_empty() {
             return;
         }
-        let what = if t.len() == 1 {
-            fsx::tilde(&t[0])
-        } else {
-            format!("{} items", t.len())
-        };
+        let what = if t.len() == 1 { fsx::tilde(&t[0]) } else { format!("{} items", t.len()) };
         self.dialog = Some(Dialog::Confirm {
             title: if direct { "Delete for good".into() } else { "Move to the trash".into() },
-            lines: vec![if direct {
-                format!("Delete {what} for good? This cannot be undone.")
-            } else {
-                format!("Move {what} to the trash?")
-            }],
+            lines: vec![if direct { format!("Delete {what} for good? This cannot be undone.") } else { format!("Move {what} to the trash?") }],
             action: ConfirmAction::Delete(t, direct),
         });
     }
@@ -2790,9 +2925,7 @@ impl App {
                 let tx = self.act_tx.clone();
                 let wake = self.wake_tx.clone();
                 let control = a.mode == Mode::Control;
-                cmd.stdin(std::process::Stdio::null())
-                    .stdout(std::process::Stdio::piped())
-                    .stderr(std::process::Stdio::piped());
+                cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
                 std::thread::spawn(move || {
                     let done = match cmd.output() {
                         Ok(o) => ActionDone {
@@ -2803,14 +2936,7 @@ impl App {
                             ok: o.status.success(),
                             err: String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("").to_string(),
                         },
-                        Err(e) => ActionDone {
-                            title: a.title.clone(),
-                            lines: Vec::new(),
-                            control,
-                            reload: false,
-                            ok: false,
-                            err: e.to_string(),
-                        },
+                        Err(e) => ActionDone { title: a.title.clone(), lines: Vec::new(), control, reload: false, ok: false, err: e.to_string() },
                     };
                     let _ = tx.send(done);
                     let _ = wake.send(());
@@ -2850,7 +2976,11 @@ impl App {
         // what a plugin needs to act on the panel: the targets' names, where the panel is (a server: the ssh way in), the note it left itself
         let (names, dir_names, key) = {
             let p = self.p();
-            let names: Vec<String> = if p.marked.is_empty() { p.current().filter(|e| !e.is_parent()).map(|e| vec![e.name.clone()]).unwrap_or_default() } else { p.marked.iter().cloned().collect() };
+            let names: Vec<String> = if p.marked.is_empty() {
+                p.current().filter(|e| !e.is_parent()).map(|e| vec![e.name.clone()]).unwrap_or_default()
+            } else {
+                p.marked.iter().cloned().collect()
+            };
             let dir_names: Vec<String> = names.iter().filter(|n| p.entries.iter().any(|e| &e.name == *n && e.is_dir())).cloned().collect();
             (names, dir_names, p.place_key())
         };
@@ -2907,10 +3037,7 @@ impl App {
                 self.plug_wait = None;
             }
             let skip = r.extra["skip"].as_u64().unwrap_or(0) as u32;
-            let answer = r
-                .answer
-                .and_then(|text| lvim_fuzzy_ui::provided::parse(&text))
-                .unwrap_or(lvim_fuzzy_ui::provided::Answer::Pass);
+            let answer = r.answer.and_then(|text| lvim_fuzzy_ui::provided::parse(&text)).unwrap_or(lvim_fuzzy_ui::provided::Answer::Pass);
             if self.plug_answers.len() > 256 {
                 self.plug_answers.clear();
             }
@@ -2984,8 +3111,7 @@ impl App {
             return;
         }
         let now = self.event_state();
-        let params: Vec<(&str, serde_json::Value)> =
-            ["cd", "cursor", "selection"].into_iter().map(|e| (e, self.event_params(e))).collect();
+        let params: Vec<(&str, serde_json::Value)> = ["cd", "cursor", "selection"].into_iter().map(|e| (e, self.event_params(e))).collect();
         self.host.pump_events(&now, |ev| params.iter().find(|(n, _)| *n == ev).map(|(_, v)| v.clone()).unwrap_or_default());
     }
 
@@ -3099,10 +3225,13 @@ impl App {
                 if items.is_empty() {
                     return;
                 }
-                let cells: Vec<Vec<(String, String)>> = if items.iter().any(|m| !m.cells.is_empty()) { items.iter().map(|m| m.cells.clone()).collect() } else { Vec::new() };
+                let cells: Vec<Vec<(String, String)>> =
+                    if items.iter().any(|m| !m.cells.is_empty()) { items.iter().map(|m| m.cells.clone()).collect() } else { Vec::new() };
                 let items = items
                     .into_iter()
-                    .map(|m| (m.label, MenuItem::Plugin(PluginCall { call: m.call, data: None, ..f.clone() }, m.arg, m.keys, m.enter.unwrap_or_else(|| "go".into()))))
+                    .map(|m| {
+                        (m.label, MenuItem::Plugin(PluginCall { call: m.call, data: None, ..f.clone() }, m.arg, m.keys, m.enter.unwrap_or_else(|| "go".into())))
+                    })
                     .collect();
                 // a plugin's list has the search field, as the bookmarks' has
                 self.dialog = Some(Dialog::Pick { title, items, cells, query: String::new(), sel: 0, typing: false });
@@ -3170,10 +3299,7 @@ impl App {
                 self.notify(&level, &who, &text);
             }
             Instr::Preview(t) => {
-                self.dialog = Some(Dialog::Message {
-                    title: "Preview".into(),
-                    lines: t.lines().map(str::to_string).collect(),
-                });
+                self.dialog = Some(Dialog::Message { title: "Preview".into(), lines: t.lines().map(str::to_string).collect() });
             }
         }
     }
@@ -3259,7 +3385,11 @@ impl App {
         }
         if let Some((remote, _)) = self.p().remote().map(|(r, p)| (r.to_string(), p.to_string())) {
             let p = self.p();
-            let names: Vec<String> = if p.marked.is_empty() { p.current().filter(|e| !e.is_parent()).map(|e| e.name.clone()).into_iter().collect() } else { p.marked.iter().cloned().collect() };
+            let names: Vec<String> = if p.marked.is_empty() {
+                p.current().filter(|e| !e.is_parent()).map(|e| e.name.clone()).into_iter().collect()
+            } else {
+                p.marked.iter().cloned().collect()
+            };
             let paths: Vec<PathBuf> = p.entries.iter().filter(|e| names.contains(&e.name)).filter_map(|e| p.remote_path_of(e)).map(PathBuf::from).collect();
             if paths.is_empty() {
                 return;
@@ -3273,23 +3403,9 @@ impl App {
         if t.is_empty() {
             return;
         }
-        let (base, is_dir) = self
-            .p()
-            .current()
-            .filter(|e| !e.is_parent())
-            .map(|e| (e.mode & 0o7777, e.is_dir()))
-            .unwrap_or((0o644, false));
+        let (base, is_dir) = self.p().current().filter(|e| !e.is_parent()).map(|e| (e.mode & 0o7777, e.is_dir())).unwrap_or((0o644, false));
         let value = format!("{base:o}");
-        self.dialog = Some(Dialog::Mode {
-            paths: t,
-            remote: None,
-            cur: value.chars().count(),
-            value,
-            base,
-            is_dir,
-            bits: base,
-            focus: 0,
-        });
+        self.dialog = Some(Dialog::Mode { paths: t, remote: None, cur: value.chars().count(), value, base, is_dir, bits: base, focus: 0 });
     }
 
     /// Ctrl-c O: the owner and group of the marked items (or the one under the cursor), chosen from the
@@ -3301,7 +3417,11 @@ impl App {
         if let Some((remote, _)) = self.p().remote().map(|(r, p)| (r.to_string(), p.to_string())) {
             // the REAL users and groups are the remote machine's own: asked for first, the dialog opens with the answer
             let p = self.p();
-            let names: Vec<String> = if p.marked.is_empty() { p.current().filter(|e| !e.is_parent()).map(|e| e.name.clone()).into_iter().collect() } else { p.marked.iter().cloned().collect() };
+            let names: Vec<String> = if p.marked.is_empty() {
+                p.current().filter(|e| !e.is_parent()).map(|e| e.name.clone()).into_iter().collect()
+            } else {
+                p.marked.iter().cloned().collect()
+            };
             let paths: Vec<String> = p.entries.iter().filter(|e| names.contains(&e.name)).filter_map(|e| p.remote_path_of(e)).collect();
             if paths.is_empty() {
                 return;
@@ -3348,7 +3468,11 @@ impl App {
         let mut cells: Vec<Vec<(String, String)>> = Vec::new();
         for b in crate::config::load_bookmarks() {
             let at = self.bookmark_at(&b);
-            cells.push(vec![("★".into(), "yellow".into()), (b.name.clone(), "yellow".into()), (at.clone(), if b.remote.is_some() { "orange" } else { "blue" }.into())]);
+            cells.push(vec![
+                ("★".into(), "yellow".into()),
+                (b.name.clone(), "yellow".into()),
+                (at.clone(), if b.remote.is_some() { "orange" } else { "blue" }.into()),
+            ]);
             items.push((format!("★ {} {at}", b.name), MenuItem::Bookmark(b)));
         }
         let mut bm: Vec<(&String, &String)> = self.cfg.bookmarks.iter().collect();
@@ -3384,7 +3508,11 @@ impl App {
         let mut cells = Vec::new();
         for b in list {
             let at = self.bookmark_at(&b);
-            cells.push(vec![("★".into(), "yellow".into()), (b.name.clone(), "yellow".into()), (at.clone(), if b.remote.is_some() { "orange" } else { "blue" }.into())]);
+            cells.push(vec![
+                ("★".into(), "yellow".into()),
+                (b.name.clone(), "yellow".into()),
+                (at.clone(), if b.remote.is_some() { "orange" } else { "blue" }.into()),
+            ]);
             items.push((format!("★ {} {at}", b.name), make(b.name)));
         }
         self.dialog = Some(Dialog::Pick { title: title.into(), items, cells, query: String::new(), sel: 0, typing: false });
@@ -3415,7 +3543,9 @@ impl App {
     /// `ba`: keep the place the panel is in under a name.
     fn bookmark_add(&mut self) {
         let (remote, path, name) = match &self.p().place {
-            Place::Dir(d) if self.p().archive.is_none() => (None, d.to_string_lossy().into_owned(), d.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "/".into())),
+            Place::Dir(d) if self.p().archive.is_none() => {
+                (None, d.to_string_lossy().into_owned(), d.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "/".into()))
+            }
             Place::Remote { remote, path } => {
                 let base = path.rsplit('/').find(|s| !s.is_empty()).unwrap_or("");
                 (Some(remote.clone()), path.clone(), if base.is_empty() { remote.clone() } else { format!("{remote}-{base}") })
@@ -3445,7 +3575,11 @@ impl App {
             match &k.confirm {
                 Some(text) => {
                     let call = PluginCall { data: arg, ..call };
-                    self.dialog = Some(Dialog::Confirm { title: k.label.clone(), lines: text.lines().map(str::to_string).collect(), action: ConfirmAction::Plugin(call) });
+                    self.dialog = Some(Dialog::Confirm {
+                        title: k.label.clone(),
+                        lines: text.lines().map(str::to_string).collect(),
+                        action: ConfirmAction::Plugin(call),
+                    });
                 }
                 None => self.plugin_call(&call, arg.as_deref()),
             }
@@ -3530,22 +3664,14 @@ impl App {
             return;
         }
         let Some(dir) = self.p().dir().map(Path::to_path_buf) else { return };
-        let names: Vec<String> = self
-            .p()
-            .targets()
-            .iter()
-            .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
-            .collect();
+        let names: Vec<String> = self.p().targets().iter().filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).collect();
         if names.is_empty() {
             return;
         }
         let default = if names.len() == 1 {
             format!("{}.tar.gz", names[0])
         } else {
-            format!(
-                "{}.tar.gz",
-                dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "archive".into())
-            )
+            format!("{}.tar.gz", dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "archive".into()))
         };
         self.input("Archive name (.tar.gz .tar.xz .tar.zst .zip .7z ...)", &default, InputAction::Compress(dir, names));
     }
@@ -3556,13 +3682,7 @@ impl App {
         let Some(dir) = self.p().dir().map(Path::to_path_buf) else {
             return Ok(());
         };
-        let names: Vec<String> = self
-            .p()
-            .entries
-            .iter()
-            .filter(|e| self.p().marked.contains(&e.name))
-            .map(|e| e.name.clone())
-            .collect();
+        let names: Vec<String> = self.p().entries.iter().filter(|e| self.p().marked.contains(&e.name)).map(|e| e.name.clone()).collect();
         if names.iter().any(|n| n.contains('\n')) {
             self.toast("a name with a newline cannot be edited as a line", true);
             return Ok(());
@@ -3578,23 +3698,13 @@ impl App {
             self.toast(format!("{} names for {} entries: nothing renamed", new.len(), names.len()), true);
             return Ok(());
         }
-        let pairs: Vec<(String, String)> = names
-            .into_iter()
-            .zip(new)
-            .filter(|(a, b)| a != b && !b.trim().is_empty())
-            .collect();
+        let pairs: Vec<(String, String)> = names.into_iter().zip(new).filter(|(a, b)| a != b && !b.trim().is_empty()).collect();
         // a target that exists and is not itself being renamed away is a conflict: stop before anything
         let leaving: std::collections::HashSet<&String> = pairs.iter().map(|(a, _)| a).collect();
-        let clash: Vec<String> = pairs
-            .iter()
-            .filter(|(_, b)| dir.join(b).symlink_metadata().is_ok() && !leaving.contains(b))
-            .map(|(_, b)| format!("{b} exists"))
-            .collect();
+        let clash: Vec<String> =
+            pairs.iter().filter(|(_, b)| dir.join(b).symlink_metadata().is_ok() && !leaving.contains(b)).map(|(_, b)| format!("{b} exists")).collect();
         if !clash.is_empty() {
-            self.dialog = Some(Dialog::Message {
-                title: "Nothing renamed".into(),
-                lines: clash,
-            });
+            self.dialog = Some(Dialog::Message { title: "Nothing renamed".into(), lines: clash });
             return Ok(());
         }
         let mut undo = Vec::new();
@@ -3609,10 +3719,7 @@ impl App {
         }
         for (t, a, b) in staged {
             match std::fs::rename(&t, dir.join(b)) {
-                Ok(()) => undo.push(ops::Undo::Moved {
-                    from: dir.join(a),
-                    to: dir.join(b),
-                }),
+                Ok(()) => undo.push(ops::Undo::Moved { from: dir.join(a), to: dir.join(b) }),
                 Err(e) => {
                     let _ = std::fs::rename(&t, dir.join(a));
                     errs.push(format!("{a} → {b}: {e}"));
@@ -3801,7 +3908,14 @@ impl App {
         let cache = match memo {
             Some(c) => c,
             None => {
-                let v = self.remote_client().ask("cache_file", serde_json::json!({"remote": remote, "path": rpath, "size": e.size, "mtime": e.mtime}), std::time::Duration::from_secs(5)).ok()?;
+                let v = self
+                    .remote_client()
+                    .ask(
+                        "cache_file",
+                        serde_json::json!({"remote": remote, "path": rpath, "size": e.size, "mtime": e.mtime}),
+                        std::time::Duration::from_secs(5),
+                    )
+                    .ok()?;
                 let c = PathBuf::from(v["path"].as_str()?);
                 self.cache_memo.borrow_mut().insert(key.clone(), c.clone());
                 c
@@ -3840,7 +3954,9 @@ impl App {
                 }
                 AfterFetch::Archive => self.enter_archive(cache),
                 AfterFetch::Extract(dest) => match crate::archive::extract_cmd(&cache, &dest) {
-                    Some(cmd) => self.start_command(JobKind::Extract, cmd, cache.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), Some(dest)),
+                    Some(cmd) => {
+                        self.start_command(JobKind::Extract, cmd, cache.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), Some(dest))
+                    }
                     None => self.toast("not an archive", false),
                 },
                 AfterFetch::Edit(remote, rpath) => {
@@ -3884,7 +4000,11 @@ impl App {
         let cached = self.cache_memo.borrow().get(&key).cloned();
         let cache = match cached {
             Some(c) => c,
-            None => match self.remote_client().ask("cache_file", serde_json::json!({"remote": remote, "path": rpath, "size": e.size, "mtime": e.mtime}), std::time::Duration::from_secs(5)) {
+            None => match self.remote_client().ask(
+                "cache_file",
+                serde_json::json!({"remote": remote, "path": rpath, "size": e.size, "mtime": e.mtime}),
+                std::time::Duration::from_secs(5),
+            ) {
                 Ok(v) => {
                     let c = PathBuf::from(v["path"].as_str().unwrap_or_default());
                     self.cache_memo.borrow_mut().insert(key.clone(), c.clone());
@@ -3901,7 +4021,13 @@ impl App {
             self.after_fetch.push((cache, then));
         } else {
             let name = rpath.rsplit('/').next().unwrap_or("").to_string();
-            self.toast(format!("downloading {name} into the cache ({}); `oc` copies it to the other panel instead", fsx::tilde(cache.parent().unwrap_or(Path::new("/")))), false);
+            self.toast(
+                format!(
+                    "downloading {name} into the cache ({}); `oc` copies it to the other panel instead",
+                    fsx::tilde(cache.parent().unwrap_or(Path::new("/")))
+                ),
+                false,
+            );
             self.start_fetch(key, cache, then);
         }
     }
@@ -3946,14 +4072,8 @@ impl App {
             let r = PathBuf::from(raw);
             if r.is_absolute() { r } else { dir.join(r) }
         };
-        let (target_dir, name) = if p.is_dir() {
-            (p, None)
-        } else {
-            (
-                p.parent().map(Path::to_path_buf).unwrap_or(dir),
-                p.file_name().map(|n| n.to_string_lossy().into_owned()),
-            )
-        };
+        let (target_dir, name) =
+            if p.is_dir() { (p, None) } else { (p.parent().map(Path::to_path_buf).unwrap_or(dir), p.file_name().map(|n| n.to_string_lossy().into_owned())) };
         self.pm().go(Place::Dir(target_dir));
         if let Some(n) = name {
             self.pm().select_name(&n);
@@ -4015,7 +4135,9 @@ impl App {
         let two = !self.viewer && !self.zoom;
         let wide = self.term_cols.max(1);
         match m.kind {
-            MouseEventKind::Down(MouseButton::Left) if two && m.row > 0 && m.row < self.footer_y && m.column + 1 >= self.split_x && m.column <= self.split_x + 1 => {
+            MouseEventKind::Down(MouseButton::Left)
+                if two && m.row > 0 && m.row < self.footer_y && m.column + 1 >= self.split_x && m.column <= self.split_x + 1 =>
+            {
                 self.drag_split = true;
                 return Ok(());
             }
@@ -4042,9 +4164,7 @@ impl App {
                 self.active = i;
                 let row = self.panels[i].offset + (m.row - self.list_rects[i].y) as usize;
                 if row < self.panels[i].shown.len() {
-                    let double = self
-                        .last_click
-                        .is_some_and(|(t, pi, r)| pi == i && r == row && t.elapsed() < Duration::from_millis(400));
+                    let double = self.last_click.is_some_and(|(t, pi, r)| pi == i && r == row && t.elapsed() < Duration::from_millis(400));
                     self.panels[i].cursor = row;
                     self.last_click = Some((Instant::now(), i, row));
                     if double {
@@ -4058,40 +4178,56 @@ impl App {
     }
 
     // ── drawing ─────────────────────────────────────────────────────────────────────────────────────
-
 }
 
 const HELP_KEYS: &[(&str, &str)] = &[
-        ("Tab · Ctrl-h · Ctrl-l", "the other panel · the left · the right"),
-        ("j k · gg G · ↑ ↓ PgUp PgDn Home End", "move · top / bottom"),
-        ("l · Enter · →", "enter a directory or an archive (unpacked into the cache; h at its top comes out) · open a file"),
-        ("h · Backspace · ←", "up one directory"),
-        ("Ctrl-f · /", "input mode: typing filters (fuzzy); Enter / Esc back"),
-        ("Space · Insert", "mark and move down"),
-        ("V", "visual mode: the rows from here to the cursor are marked as you move; Esc or V ends it (the marks stay)"),
-        (".", "hidden files"),
-        ("J · K", "the quick view: next / previous page (PDF, documents) or point of a video; else scroll 3 lines"),
-        ("Ctrl-e · Ctrl-y", "scroll the quick view one line"),
-        ("Esc", "clear the query, then the marks"),
-        ("o …", "operations: c copy · m move (to the other panel; the target can be edited and end in a rename mask: *.md = the name without its last extension + .md, old_** = old_ + the whole name) · r refresh · R rename the tab · N rename (several marked: all in the editor) · n new (a directory when the name ends in /) · e edit · d trash · D delete for good · o the menu · t the running operations (they run side by side; x cancels one)"),
-        ("Delete", "to the trash (config: delete = \"direct\")"),
-        ("Ctrl-c q", "quit"),
-        ("Ctrl-j", "onto the F-key buttons: h / l choose, Enter presses, Ctrl-k / Esc back"),
-        ("t …", "tabs: N new · n / p next / previous · d close · e rename · < > move · i other lvc · 1-9 go to"),
-        ("m …", "marks: a all · * invert · + / - mark / unmark by glob"),
-        ("a …", "actions: z compress · e extract · m mode · o owner · L symlinks · x run a command in the shell (also `:`: the command line over the buttons; Tab completes, Up / Down recall) · u undo · s the shell under the panels (also Ctrl-o; Ctrl-o again comes back) · r restore (trash) · q quit"),
-        ("y …", "yank: y copy the files to the buffer · x cut them · p path(s) · n name(s) · d the panel's directory (text, to the clipboard)"),
-        ("p …", "paste the buffer: p here · o other panel · c as copies · r with a new name / mask · l symbolic links · h hard links · m the clipboard's paths · v what is in it · d empty it"),
-        ("f …", "find: f files · g grep (lvim-fuzzy)"),
-        ("b …", "bookmarks: a keep this place · l the list of what you kept (Enter go · o other panel · d delete · r rename) · d choose one to delete · r choose one to rename"),
-        ("g …", "go: gg top · G back to this machine from a remote · c directory · t the trash · [ ] back / forward · o i dir → other panel · ? this help (the bar scrolls with ← → when it is longer than the screen)"),
-        ("v …", "view: v quick view · i info · d compare the panels · b synchronized browsing · c columns · l long · h hidden · s sort · S reverse · w swap panels · r reload · H hints"),
-        ("hjkl · / · Space · .", "move · search · mark · hidden files"),
-        ("Ctrl-d · Ctrl-u", "half a page down / up (the quick view when it is open)"),
-        ("u · R", "undo the last operation · redo what was undone (vi)"),
-        ("Esc", "leave a group; clear the query, then the marks"),
-    ];
-
+    ("Tab · Ctrl-h · Ctrl-l", "the other panel · the left · the right"),
+    ("j k · gg G · ↑ ↓ PgUp PgDn Home End", "move · top / bottom"),
+    ("l · Enter · →", "enter a directory or an archive (unpacked into the cache; h at its top comes out) · open a file"),
+    ("h · Backspace · ←", "up one directory"),
+    ("Ctrl-f · /", "input mode: typing filters (fuzzy); Enter / Esc back"),
+    ("Space · Insert", "mark and move down"),
+    ("V", "visual mode: the rows from here to the cursor are marked as you move; Esc or V ends it (the marks stay)"),
+    (".", "hidden files"),
+    ("J · K", "the quick view: next / previous page (PDF, documents) or point of a video; else scroll 3 lines"),
+    ("Ctrl-e · Ctrl-y", "scroll the quick view one line"),
+    ("Esc", "clear the query, then the marks"),
+    (
+        "o …",
+        "operations: c copy · m move (to the other panel; the target can be edited and end in a rename mask: *.md = the name without its last extension + .md, old_** = old_ + the whole name) · r refresh · R rename the tab · N rename (several marked: all in the editor) · n new (a directory when the name ends in /) · e edit · d trash · D delete for good · o the menu · t the running operations (they run side by side; x cancels one)",
+    ),
+    ("Delete", "to the trash (config: delete = \"direct\")"),
+    ("Ctrl-c q", "quit"),
+    ("Ctrl-j", "onto the F-key buttons: h / l choose, Enter presses, Ctrl-k / Esc back"),
+    ("t …", "tabs: N new · n / p next / previous · d close · e rename · < > move · i other lvc · 1-9 go to"),
+    ("m …", "marks: a all · * invert · + / - mark / unmark by glob"),
+    (
+        "a …",
+        "actions: z compress · e extract · m mode · o owner · L symlinks · x run a command in the shell (also `:`: the command line over the buttons; Tab completes, Up / Down recall) · u undo · s the shell under the panels (also Ctrl-o; Ctrl-o again comes back) · r restore (trash) · q quit",
+    ),
+    ("y …", "yank: y copy the files to the buffer · x cut them · p path(s) · n name(s) · d the panel's directory (text, to the clipboard)"),
+    (
+        "p …",
+        "paste the buffer: p here · o other panel · c as copies · r with a new name / mask · l symbolic links · h hard links · m the clipboard's paths · v what is in it · d empty it",
+    ),
+    ("f …", "find: f files · g grep (lvim-fuzzy)"),
+    (
+        "b …",
+        "bookmarks: a keep this place · l the list of what you kept (Enter go · o other panel · d delete · r rename) · d choose one to delete · r choose one to rename",
+    ),
+    (
+        "g …",
+        "go: gg top · G back to this machine from a remote · c directory · t the trash · [ ] back / forward · o i dir → other panel · ? this help (the bar scrolls with ← → when it is longer than the screen)",
+    ),
+    (
+        "v …",
+        "view: v quick view · i info · d compare the panels · b synchronized browsing · c columns · l long · h hidden · s sort · S reverse · w swap panels · r reload · H hints",
+    ),
+    ("hjkl · / · Space · .", "move · search · mark · hidden files"),
+    ("Ctrl-d · Ctrl-u", "half a page down / up (the quick view when it is open)"),
+    ("u · R", "undo the last operation · redo what was undone (vi)"),
+    ("Esc", "leave a group; clear the query, then the marks"),
+];
 
 #[derive(Clone, Copy)]
 enum PathPart {
@@ -4140,7 +4276,12 @@ fn clipboard_files(paths: &[PathBuf]) {
         None
     };
     if let Some((prog, args)) = cmd
-        && let Ok(mut child) = std::process::Command::new(prog).args(args).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn()
+        && let Ok(mut child) = std::process::Command::new(prog)
+            .args(args)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
     {
         if let Some(mut i) = child.stdin.take() {
             let _ = i.write_all(list.as_bytes());
@@ -4162,7 +4303,10 @@ fn uri_decode(u: &str) -> String {
     let mut out: Vec<u8> = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len() && let Ok(v) = u8::from_str_radix(&u[i + 1..i + 3], 16) {
+        if b[i] == b'%'
+            && i + 2 < b.len()
+            && let Ok(v) = u8::from_str_radix(&u[i + 1..i + 3], 16)
+        {
             out.push(v);
             i += 3;
         } else {
@@ -4213,7 +4357,6 @@ struct ViewText {
     keys: Vec<crate::plugins::ItemKey>,
     from: Option<PluginCall>,
 }
-
 
 struct TabState {
     panels: [Panel; 2],
@@ -4274,11 +4417,7 @@ fn key_label(text: &str) -> String {
 
 /// Where unpacked archives live while they are entered.
 pub fn arc_cache() -> PathBuf {
-    std::env::var_os("XDG_CACHE_HOME")
-        .filter(|d| !d.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| fsx::home().join(".cache"))
-        .join("lvim-commander/arc")
+    std::env::var_os("XDG_CACHE_HOME").filter(|d| !d.is_empty()).map(PathBuf::from).unwrap_or_else(|| fsx::home().join(".cache")).join("lvim-commander/arc")
 }
 
 /// Unpacked archives not used for two weeks go (a thread at start).
@@ -4495,11 +4634,7 @@ fn put_facts(cv: &mut Canvas, l: &Look, x: u16, y: u16, e: &fsx::Entry, base: St
 
 /// Key hints as the button bar draws them: " key " + " label ", one space apart, centred in [x, limit).
 fn hints(cv: &mut Canvas, l: &Look, x: u16, y: u16, limit: u16, keys: &[(&str, &str)]) {
-    let total: usize = keys
-        .iter()
-        .map(|(k, lab)| str_width(k) + str_width(lab) + 4)
-        .sum::<usize>()
-        + keys.len().saturating_sub(1);
+    let total: usize = keys.iter().map(|(k, lab)| str_width(k) + str_width(lab) + 4).sum::<usize>() + keys.len().saturating_sub(1);
     let room = limit.saturating_sub(x) as usize;
     let mut x = x + (room.saturating_sub(total) / 2) as u16;
     for (i, (k, lab)) in keys.iter().enumerate() {
@@ -4516,11 +4651,7 @@ fn hints(cv: &mut Canvas, l: &Look, x: u16, y: u16, limit: u16, keys: &[(&str, &
 /// that way (lvim-winnav when it is there); in Zellij (`$ZELLIJ`) the focus moves to the pane that way. Elsewhere: nothing.
 fn leave(dir: &str) {
     let quiet = |c: &mut std::process::Command| {
-        let _ = c
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn();
+        let _ = c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
     };
     if let Some(sock) = std::env::var_os("NVIM").filter(|v| !v.is_empty()) {
         let wincmd = match dir {
@@ -4529,9 +4660,7 @@ fn leave(dir: &str) {
             "up" => "k",
             _ => "j",
         };
-        let keys = format!(
-            "<C-\\><C-n>:lua local ok, w = pcall(require, 'lvim-winnav'); if ok then w.move('{dir}') else vim.cmd('wincmd {wincmd}') end<CR>"
-        );
+        let keys = format!("<C-\\><C-n>:lua local ok, w = pcall(require, 'lvim-winnav'); if ok then w.move('{dir}') else vim.cmd('wincmd {wincmd}') end<CR>");
         quiet(std::process::Command::new("nvim").arg("--server").arg(sock).arg("--remote-send").arg(keys));
     } else if std::env::var_os("ZELLIJ").is_some_and(|v| !v.is_empty()) {
         quiet(std::process::Command::new("zellij").args(["action", "move-focus", dir]));

@@ -10,7 +10,12 @@ impl App {
             self.remote = Some(r);
             // what the plugin says of its places (the kind of each, and the way in over ssh where it has one); and it tidies its cache of copies
             let r = self.remote.as_mut().expect("just made");
-            self.place_info = r.ask("places", serde_json::json!({}), std::time::Duration::from_secs(5)).ok().and_then(|v| v["places"].as_object().cloned()).map(|o| o.into_iter().collect()).unwrap_or_default();
+            self.place_info = r
+                .ask("places", serde_json::json!({}), std::time::Duration::from_secs(5))
+                .ok()
+                .and_then(|v| v["places"].as_object().cloned())
+                .map(|o| o.into_iter().collect())
+                .unwrap_or_default();
             let _ = r.call("prune", serde_json::json!({}));
         }
         self.remote.as_mut().expect("just made")
@@ -123,7 +128,17 @@ impl App {
         let user = users.iter().position(|u| u == &cu).unwrap_or(0);
         let group = groups.iter().position(|g| g == &cg).unwrap_or(0);
         let members = ids.members(&groups[group]);
-        self.dialog = Some(Dialog::Owner { paths: paths.into_iter().map(PathBuf::from).collect(), users, groups, user, group, members, remote: Some(ids), focus: 0, open: None });
+        self.dialog = Some(Dialog::Owner {
+            paths: paths.into_iter().map(PathBuf::from).collect(),
+            users,
+            groups,
+            user,
+            group,
+            members,
+            remote: Some(ids),
+            focus: 0,
+            open: None,
+        });
     }
 
     /// The plugin reads its settings again (after a connection was made, changed or deleted).
@@ -151,7 +166,8 @@ impl App {
             line.push_str(&t);
         }
         // what the plugin says the job needs in its environment (its settings, with the passwords)
-        let env: Vec<(String, String)> = v["env"].as_object().map(|o| o.iter().filter_map(|(k, x)| x.as_str().map(|s| (k.clone(), s.to_string()))).collect()).unwrap_or_default();
+        let env: Vec<(String, String)> =
+            v["env"].as_object().map(|o| o.iter().filter_map(|(k, x)| x.as_str().map(|s| (k.clone(), s.to_string()))).collect()).unwrap_or_default();
         let job = wake_on(ops::start_remote(kind, line, env, label), self.wake_tx.clone());
         Some(self.add_job(job))
     }
@@ -165,7 +181,11 @@ impl App {
             if items.is_empty() {
                 return;
             }
-            let (Some((r1, _)), Some((r2, d2))) = (self.p().remote().map(|(r, p)| (r.to_string(), p.to_string())), self.other().remote().map(|(r, p)| (r.to_string(), p.to_string()))) else { return };
+            let (Some((r1, _)), Some((r2, d2))) =
+                (self.p().remote().map(|(r, p)| (r.to_string(), p.to_string())), self.other().remote().map(|(r, p)| (r.to_string(), p.to_string())))
+            else {
+                return;
+            };
             self.relay_remote(&r1, &items, &r2, &d2, mv);
             return;
         }
@@ -178,7 +198,11 @@ impl App {
             let Some((remote, _)) = self.p().remote().map(|(r, p)| (r.to_string(), p.to_string())) else { return };
             let items: Vec<(String, bool)> = {
                 let p = self.p();
-                let names: Vec<String> = if p.marked.is_empty() { p.current().filter(|e| !e.is_parent()).map(|e| e.name.clone()).into_iter().collect() } else { p.marked.iter().cloned().collect() };
+                let names: Vec<String> = if p.marked.is_empty() {
+                    p.current().filter(|e| !e.is_parent()).map(|e| e.name.clone()).into_iter().collect()
+                } else {
+                    p.marked.iter().cloned().collect()
+                };
                 p.entries.iter().filter(|e| names.contains(&e.name)).filter_map(|e| p.remote_path_of(e).map(|rp| (rp, e.is_dir()))).collect()
             };
             if items.is_empty() {
@@ -209,17 +233,22 @@ impl App {
                 let name = s.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 steps.push(vec!["put".into(), remote.clone(), crate::panel::remote_join(&dir, &name), s.to_string_lossy().into_owned()]);
             }
-            let then = mv.then(|| format!("rm -rf -- {}", src.iter().map(|s| lvim_fuzzy_plugin::types::quote(&s.to_string_lossy())).collect::<Vec<_>>().join(" ")));
-            let label = if src.len() == 1 { src[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() } else { format!("{} items", src.len()) };
+            let then =
+                mv.then(|| format!("rm -rf -- {}", src.iter().map(|s| lvim_fuzzy_plugin::types::quote(&s.to_string_lossy())).collect::<Vec<_>>().join(" ")));
+            let label =
+                if src.len() == 1 { src[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() } else { format!("{} items", src.len()) };
             self.remote_job(kind, label, steps, then);
         }
     }
 
-
     /// Copy or move remote files to another remote (or into another directory of the same one) through a temporary copy on this machine:
     /// each is downloaded, uploaded, and the temporary copy removed; a move removes the source when both went well.
     pub(super) fn relay_remote(&mut self, src_remote: &str, items: &[(String, bool)], dst_remote: &str, dst_dir: &str, mv: bool) {
-        let dir = self.remote_client().ask("cache_dir", serde_json::json!({}), std::time::Duration::from_secs(5)).ok().and_then(|v| v["path"].as_str().map(PathBuf::from));
+        let dir = self
+            .remote_client()
+            .ask("cache_dir", serde_json::json!({}), std::time::Duration::from_secs(5))
+            .ok()
+            .and_then(|v| v["path"].as_str().map(PathBuf::from));
         let Some(dir) = dir else {
             self.toast("remote: the plugin does not say where its cache is", true);
             return;
@@ -249,8 +278,13 @@ impl App {
     pub(super) fn remote_delete(&mut self) {
         let Some((remote, _)) = self.p().remote().map(|(r, p)| (r.to_string(), p.to_string())) else { return };
         let p = self.p();
-        let names: Vec<String> = if p.marked.is_empty() { p.current().filter(|e| !e.is_parent()).map(|e| e.name.clone()).into_iter().collect() } else { p.marked.iter().cloned().collect() };
-        let items: Vec<(String, bool)> = p.entries.iter().filter(|e| names.contains(&e.name)).filter_map(|e| p.remote_path_of(e).map(|rp| (rp, e.is_dir()))).collect();
+        let names: Vec<String> = if p.marked.is_empty() {
+            p.current().filter(|e| !e.is_parent()).map(|e| e.name.clone()).into_iter().collect()
+        } else {
+            p.marked.iter().cloned().collect()
+        };
+        let items: Vec<(String, bool)> =
+            p.entries.iter().filter(|e| names.contains(&e.name)).filter_map(|e| p.remote_path_of(e).map(|rp| (rp, e.is_dir()))).collect();
         if items.is_empty() {
             return;
         }

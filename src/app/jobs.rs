@@ -92,10 +92,7 @@ impl App {
             if errors.is_empty() {
                 self.toast(format!("{}: {count} done", kind.label()), false);
             } else {
-                self.dialog = Some(Dialog::Message {
-                    title: format!("{}: {count} done, {} failed", kind.label(), errors.len()),
-                    lines: errors,
-                });
+                self.dialog = Some(Dialog::Message { title: format!("{}: {count} done, {} failed", kind.label(), errors.len()), lines: errors });
             }
         }
         // one conflict at a time, when no other dialog is open

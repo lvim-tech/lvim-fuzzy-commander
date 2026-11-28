@@ -21,7 +21,10 @@ impl App {
                 let e = p.entries.iter().find(|e| e.name == n)?;
                 let mut flags: Vec<String> = Vec::new();
                 for (col, (k, m)) in &p.plugin_flags {
-                    if col.starts_with(&mine) && *k == key && let Some(f) = m.get(&n) {
+                    if col.starts_with(&mine)
+                        && *k == key
+                        && let Some(f) = m.get(&n)
+                    {
                         flags.extend(f.iter().cloned());
                     }
                 }
@@ -56,7 +59,6 @@ impl App {
             r != neg
         })
     }
-
 
     /// The ssh way in to a place a plugin serves, as plugins get it in a call's `ssh`: `{"host", "user"?, "port"?, "key"?}` — only where the places
     /// plugin says the place has one.
@@ -126,7 +128,13 @@ impl App {
             Some("red")
         } else if line.starts_with("@@") {
             Some("cyan")
-        } else if line.starts_with("diff ") || line.starts_with("index ") || line.starts_with("new file") || line.starts_with("deleted file") || line.starts_with("similarity") || line.starts_with("rename ") {
+        } else if line.starts_with("diff ")
+            || line.starts_with("index ")
+            || line.starts_with("new file")
+            || line.starts_with("deleted file")
+            || line.starts_with("similarity")
+            || line.starts_with("rename ")
+        {
             Some("comment")
         } else if line.starts_with("commit ") {
             Some("yellow")
