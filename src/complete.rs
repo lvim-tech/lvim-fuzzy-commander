@@ -123,8 +123,8 @@ pub fn common_prefix(v: &[String]) -> String {
 mod tests {
     use super::*;
 
-    fn tmp() -> PathBuf {
-        let d = std::env::temp_dir().join(format!("lvc-complete-{}", std::process::id()));
+    fn tmp() -> lvim_fuzzy_plugin::testutil::TempDir {
+        let d = lvim_fuzzy_plugin::testutil::TempDir::new("lvc-complete", "t");
         std::fs::create_dir_all(d.join("docs")).unwrap();
         std::fs::write(d.join("docs/readme.md"), "").unwrap();
         std::fs::write(d.join("docs/read me.txt"), "").unwrap();

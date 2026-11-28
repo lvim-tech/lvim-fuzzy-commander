@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 prefix=${PREFIX:-$HOME/.local}
 cargo build --release
 mkdir -p "$prefix/bin"
-install -m 755 ${CARGO_TARGET_DIR:-target}/release/lvim-fuzzy-commander "$prefix/bin/lvim-fuzzy-commander"
+install -m 755 "${CARGO_TARGET_DIR:-target}/release/lvim-fuzzy-commander" "$prefix/bin/lvim-fuzzy-commander"
 ln -sf lvim-fuzzy-commander "$prefix/bin/lvc"
 echo "installed: $prefix/bin/lvim-fuzzy-commander, $prefix/bin/lvc"
 # the Material icons, shared with lvim-icons and lvim-fuzzy: written when missing there or older
@@ -29,4 +29,9 @@ fi
 echo "for lvcd (cd to where you left it): eval \"\$(lvim-fuzzy-commander --zsh)\" in ~/.zshrc"
 # the plugin host and the plugins lvc runs through (git, remote, devices, preview, open): fetched and built when missing
 boot=../lvim-fuzzy-plugin/scripts/bootstrap.sh
-if [ -f "$boot" ]; then sh "$boot" host git remote devices preview open; else curl -fsSL https://raw.githubusercontent.com/lvim-tech/lvim-fuzzy-plugin/main/scripts/bootstrap.sh | sh -s -- host git remote devices preview open; fi
+if [ -f "$boot" ]; then
+    sh "$boot" host git remote devices preview open
+else
+    tmp=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/lvim-tech/lvim-fuzzy-plugin/main/scripts/bootstrap.sh -o "$tmp" || { echo "install: cannot fetch bootstrap.sh (no network?)" >&2; rm -f "$tmp"; exit 1; }
+    rc=0; sh "$tmp" host git remote devices preview open || rc=$?; rm -f "$tmp"; [ "$rc" -eq 0 ] || exit "$rc"
+fi

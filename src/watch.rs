@@ -143,7 +143,7 @@ mod tests {
 
     #[test]
     fn sees_a_file_made_outside() {
-        let base = std::env::temp_dir().join(format!("lvc-watch-{}", std::process::id()));
+        let base = lvim_fuzzy_plugin::testutil::TempDir::new("lvc-watch", "t");
         std::fs::create_dir_all(&base).unwrap();
         let mut w = Watcher::new().expect("inotify");
         w.set(std::slice::from_ref(&base));

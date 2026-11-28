@@ -556,9 +556,7 @@ impl Ctx {
     }
 }
 
-fn quote(s: &str) -> String {
-    format!("'{}'", s.replace('\'', r"'\''"))
-}
+use lvim_fuzzy_plugin::types::quote;
 
 /// The command with its placeholders filled in (each value quoted for `sh -c`).
 pub fn expand(template: &str, c: &Ctx) -> String {
@@ -933,13 +931,12 @@ pub fn parse_response(text: &str) -> Result<Vec<Instr>, String> {
 mod tests {
     #[test]
     fn the_places_a_plugins_buttons_were_moved_to_come_from_the_config_and_the_plugins_own_file() {
-        let dir = std::env::temp_dir().join(format!("lvc-moves-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = lvim_fuzzy_plugin::testutil::TempDir::new("lvc-moves", "t");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("p.toml"), "[keys]\nlint = \"x a l\"\nbad = \"nope\"\n").unwrap();
         std::fs::create_dir_all(dir.join("p")).unwrap();
         std::fs::write(dir.join("p/plugin.toml"), "description = \"d\"\nhosts = [\"lvim-fuzzy-commander\"]\n").unwrap();
-        let (defs, _, _, _) = load_plugins(&[dir.clone()]);
+        let (defs, _, _, _) = load_plugins(std::slice::from_ref(&dir));
         assert_eq!(defs.len(), 1);
         let own: toml::Table = toml::from_str("[p.keys]\nfmt = \"v f\"\n").unwrap();
         let mut errs = Vec::new();
@@ -953,15 +950,14 @@ mod tests {
 
     #[test]
     fn an_action_may_have_a_button_and_a_plugin_may_have_a_column() {
-        let dir = std::env::temp_dir().join(format!("lvc-btn-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = lvim_fuzzy_plugin::testutil::TempDir::new("lvc-btn", "t");
         std::fs::create_dir_all(dir.join("p")).unwrap();
         std::fs::write(
             dir.join("p/plugin.toml"),
             "description = \"d\"\nruntime = \"process\"\nexec = \"./run\"\nhosts = [\"lvim-fuzzy-commander\"]\n[actions.lint]\ntitle = \"lint\"\ncall = \"lint\"\ngroup = \"x\"\nsub = \"a\"\nbutton = \"l\"\n[actions.own]\ntitle = \"mine\"\ncall = \"own\"\ngroup = \"k\"\ngroup_title = \"kit\"\nbutton = \"o\"\n[actions.bad]\ncall = \"b\"\ngroup = \"x\"\n[columns.size2]\ntitle = \"Size 2\"\ncall = \"cells\"\n",
         )
         .unwrap();
-        let (_, actions, _, errs) = load_plugins(&[dir.clone()]);
+        let (_, actions, _, errs) = load_plugins(std::slice::from_ref(&dir));
         let lint = actions.iter().find(|a| a.id == "lint").unwrap();
         assert_eq!(lint.slot, Some(Slot { group: 'x', sub: Some('a'), key: 'l', group_title: None, sub_title: None }));
         let own = actions.iter().find(|a| a.id == "own").unwrap();
@@ -969,7 +965,7 @@ mod tests {
         // a button needs both its group and its key
         assert!(errs.iter().any(|e| e.contains("a button needs `group` and `button`")));
         assert!(actions.iter().find(|a| a.id == "bad").unwrap().slot.is_none());
-        let cols = load_columns(&[dir.clone()]);
+        let cols = load_columns(std::slice::from_ref(&dir));
         assert_eq!(cols, vec![ColumnDef { id: "p.size2".into(), title: "Size 2".into(), plugin: "p".into(), call: "cells".into(), first: false, remote: false, always: false }]);
         // the answer of a column function
         let r = parse_response(r#"[{"op":"cells","column":"p.size2","dir":"/d","cells":{"a.txt":[["12","green"],["K","comment"]]}}]"#).unwrap();
@@ -1012,15 +1008,14 @@ mod tests {
 
     #[test]
     fn plugins_load_and_talk_back() {
-        let root = std::env::temp_dir().join(format!("lvc-plugins-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = lvim_fuzzy_plugin::testutil::TempDir::new("lvc-plugins", "t");
         std::fs::create_dir_all(root.join("hello")).unwrap();
         std::fs::write(
             root.join("hello/plugin.toml"),
             "description = \"says hello\"\n[actions.hi]\ntitle = \"Hi\"\nkey = \"alt-y\"\ncommand = \"echo message hi from $LVC_PLUGIN_DIR\"\nmode = \"control\"\n[previewers.txt]\ncommand = \"cat {}\"\nextensions = [\".TXT\"]\n",
         )
         .unwrap();
-        let (plugins, actions, previewers, errs) = load_plugins(&[root.clone()]);
+        let (plugins, actions, previewers, errs) = load_plugins(std::slice::from_ref(&root));
         assert!(errs.is_empty(), "{errs:?}");
         assert_eq!(plugins.len(), 1);
         assert_eq!(actions[0].mode, Mode::Control);
@@ -1043,28 +1038,26 @@ mod tests {
     #[test]
     fn the_providers_of_the_lvim_plugins_are_not_unknown_keys() {
         // lvim-fuzzy-plugin-preview / -open: [preview.*] and [open.*] belong to the plugin host, not to lvc's loader
-        let root = std::env::temp_dir().join(format!("lvc-providers-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = lvim_fuzzy_plugin::testutil::TempDir::new("lvc-providers", "t");
         std::fs::create_dir_all(root.join("p")).unwrap();
         std::fs::write(
             root.join("p/plugin.toml"),
             "runtime = \"process\"\nexec = \"true\"\n[config.types.text]\nengine = \"editor\"\n[preview.any]\npriority = 50\n[open.any]\npriority = 50\n",
         )
         .unwrap();
-        let (plugins, _, _, errs) = load_plugins(&[root.clone()]);
+        let (plugins, _, _, errs) = load_plugins(std::slice::from_ref(&root));
         assert!(errs.is_empty(), "{errs:?}");
         assert_eq!(plugins.len(), 1);
         // a real mistake is still said
         std::fs::write(root.join("p/plugin.toml"), "runtime = \"process\"\nexec = \"true\"\n[nonsense]\nx = 1\n").unwrap();
-        let (_, _, _, errs) = load_plugins(&[root.clone()]);
+        let (_, _, _, errs) = load_plugins(std::slice::from_ref(&root));
         assert!(errs.len() == 1 && errs[0].contains("unknown key `nonsense`"), "{errs:?}");
         let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
     fn call_actions_and_runtime() {
-        let root = std::env::temp_dir().join(format!("lvc-runtimes-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = lvim_fuzzy_plugin::testutil::TempDir::new("lvc-runtimes", "t");
         std::fs::create_dir_all(root.join("rt")).unwrap();
         std::fs::create_dir_all(root.join("bad")).unwrap();
         std::fs::create_dir_all(root.join("cmd")).unwrap();
@@ -1075,7 +1068,7 @@ mod tests {
         .unwrap();
         std::fs::write(root.join("bad/plugin.toml"), "runtime = \"java\"\n").unwrap();
         std::fs::write(root.join("cmd/plugin.toml"), "[actions.y]\ncall = \"f\"\n[actions.z]\ncommand = \"a\"\ncall = \"b\"\n").unwrap();
-        let (plugins, actions, _, errs) = load_plugins(&[root.clone()]);
+        let (plugins, actions, _, errs) = load_plugins(std::slice::from_ref(&root));
         let rt = actions.iter().find(|a| a.id == "x").unwrap();
         assert_eq!(rt.call.as_deref(), Some("do_x"));
         assert!(rt.command.is_empty());

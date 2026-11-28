@@ -79,7 +79,7 @@ impl Keymap {
     /// Build the groups from the app's own table `core` (letter, title, [(key, command)]), the buttons of the `actions`, and the places the
     /// user moved buttons to. `label` gives the label of a core command. Returns the map and every problem found (a map with problems is not
     /// to be used).
-    pub fn build(core: &[(char, &str, &[(&str, &str)])], label: &dyn Fn(&str) -> String, actions: &[Action], moves: &[(String, Pos)]) -> (Keymap, Vec<String>) {
+    pub fn build(core: &[super::Group], label: &dyn Fn(&str) -> String, actions: &[Action], moves: &[(String, Pos)]) -> (Keymap, Vec<String>) {
         let mut km = Keymap::default();
         let mut errs: Vec<String> = Vec::new();
         for (g, title, keys) in core {
@@ -216,7 +216,7 @@ mod tests {
     use super::*;
     use crate::plugins::{Mode, Slot};
 
-    const CORE: &[(char, &str, &[(&str, &str)])] = &[('a', "actions", &[("z", "compress"), ("e", "extract")]), ('v', "view", &[("z", "zoom")])];
+    const CORE: &[crate::app::Group] = &[('a', "actions", &[("z", "compress"), ("e", "extract")]), ('v', "view", &[("z", "zoom")])];
 
     fn label(n: &str) -> String {
         n.to_string()

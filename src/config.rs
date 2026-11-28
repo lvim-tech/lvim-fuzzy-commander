@@ -538,7 +538,7 @@ mod tests {
 
     #[test]
     fn keys_may_be_a_key_or_a_place_in_the_groups() {
-        let dir = std::env::temp_dir().join(format!("lvc-keys-cfg-{}", std::process::id()));
+        let dir = lvim_fuzzy_plugin::testutil::TempDir::new("lvc-keys-cfg", "t");
         std::fs::create_dir_all(&dir).unwrap();
         let f = dir.join("config.toml");
         std::fs::write(&f, "[keys]\nzoom = \"v y\"\nfind = \"alt-f\"\n\"p.stage\" = \"x a z\"\nbroken = \"nonsense here too\"\n").unwrap();
@@ -772,20 +772,16 @@ pub struct Cols {
 
 impl Default for Cols {
     fn default() -> Cols {
-        Cols { list: Cols::BUILTIN.iter().map(|(k, _, on)| ((*k).to_string(), *on)).collect() }
+        Cols { list: Cols::builtin().map(|(k, _, on)| (k.to_string(), on)).collect() }
     }
 }
 
 impl Cols {
-    /// (key, label, on by default) in the order they start in.
-    pub const BUILTIN: [(&'static str, &'static str, bool); 6] = [
-        ("kind", "type (DIR · EXE · LNK · BRK · FILE)", false),
-        ("mode", "permissions (rwxr-xr-x)", false),
-        ("owner", "owner", false),
-        ("group", "group", false),
-        ("size", "size (a directory: its entries, (23))", true),
-        ("date", "date modified (deleted, in the trash)", true),
-    ];
+    /// (key, label, on by default) in the order they start in: the commander core's table, without the git plugin's column (a plugin column
+    /// joins the list when the plugin is there).
+    pub fn builtin() -> impl Iterator<Item = (&'static str, &'static str, bool)> {
+        lvim_fuzzy_commander_core::look::COLUMNS.iter().filter(|c| c.key != "git").map(|c| (c.key, c.info, c.on))
+    }
 
     pub fn get(&self, key: &str) -> bool {
         self.list.iter().any(|(k, on)| k == key && *on)
@@ -822,7 +818,7 @@ impl Cols {
 
     /// The built-in label of a column.
     pub fn label(key: &str) -> Option<&'static str> {
-        Cols::BUILTIN.iter().find(|(k, _, _)| *k == key).map(|(_, l, _)| *l)
+        Cols::builtin().find(|(k, _, _)| *k == key).map(|(_, l, _)| l)
     }
 
     /// From the state file: `order` (all the columns known, in order) and `on` (the ones that are on). A column the file does not know

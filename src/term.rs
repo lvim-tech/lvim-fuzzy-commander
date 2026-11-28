@@ -8,51 +8,6 @@ use crossterm::event::{DisableMouseCapture, EnableMouseCapture};
 use crossterm::{cursor, execute, queue, terminal};
 use lvim_fuzzy_ui::canvas::{Canvas, Positioner};
 
-/// The input thread reads the terminal only while this is on; off while another program has it.
-pub static INPUT_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
-/// The input thread says it is not reading (so the program run gets every key).
-pub static INPUT_PAUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// Read the terminal's events on a thread of their own, each sent to `events` with a wake-up on `wake`:
-/// the UI then sleeps on ONE channel and wakes at once for a key or for any background work done.
-pub fn spawn_input(events: std::sync::mpsc::Sender<crossterm::event::Event>, wake: std::sync::mpsc::Sender<()>) {
-    use std::sync::atomic::Ordering;
-    std::thread::spawn(move || {
-        loop {
-            if !INPUT_ON.load(Ordering::Acquire) {
-                INPUT_PAUSED.store(true, Ordering::Release);
-                std::thread::sleep(std::time::Duration::from_millis(5));
-                continue;
-            }
-            INPUT_PAUSED.store(false, Ordering::Release);
-            // a short poll: the flag is seen within 20 ms when another program is about to run
-            match crossterm::event::poll(std::time::Duration::from_millis(20)) {
-                Ok(true) => match crossterm::event::read() {
-                    Ok(ev) => {
-                        if events.send(ev).is_err() {
-                            return;
-                        }
-                        let _ = wake.send(());
-                    }
-                    Err(_) => std::thread::sleep(std::time::Duration::from_millis(5)),
-                },
-                Ok(false) => {}
-                Err(_) => std::thread::sleep(std::time::Duration::from_millis(5)),
-            }
-        }
-    });
-}
-
-/// Stop the input thread reading (and wait until it has), before another program takes the terminal.
-fn pause_input() {
-    use std::sync::atomic::Ordering;
-    INPUT_ON.store(false, Ordering::Release);
-    let t = std::time::Instant::now();
-    while !INPUT_PAUSED.load(Ordering::Acquire) && t.elapsed() < std::time::Duration::from_millis(200) {
-        std::thread::sleep(std::time::Duration::from_millis(2));
-    }
-}
-
 pub struct Term {
     out: BufWriter<File>,
     pub w: u16,
@@ -62,6 +17,20 @@ pub struct Term {
 }
 
 impl Term {
+    /// The bytes that undo the set-up, for `termguard` (a panic, a signal).
+    fn guard_bytes() -> Vec<u8> {
+        let mut v: Vec<u8> = Vec::new();
+        lvim_fuzzy_ui::keyboard::pop(&mut v);
+        let _ = queue!(v, DisableMouseCapture, terminal::LeaveAlternateScreen, cursor::Show);
+        v
+    }
+
+    fn arm_guard(&self) {
+        if let Ok(tty) = self.out.get_ref().try_clone() {
+            lvim_fuzzy_ui::termguard::arm(Self::guard_bytes(), tty);
+        }
+    }
+
     pub fn open() -> std::io::Result<Term> {
         let tty = OpenOptions::new().read(true).write(true).open("/dev/tty")?;
         let mut out = BufWriter::with_capacity(1 << 16, tty);
@@ -74,13 +43,15 @@ impl Term {
         lvim_fuzzy_ui::keyboard::push(&mut out);
         out.flush()?;
         // Zellij: our pane takes the Ctrl-h / j / k / l of lvim-winnav while lvc shows
-        Ok(Term {
+        let term = Term {
             out,
             w,
             h,
             prev: None,
             pos: Positioner { inline: false, row: 0 },
-        })
+        };
+        term.arm_guard();
+        Ok(term)
     }
 
     /// Bytes straight to the terminal (an OSC sequence: the clipboard).
@@ -111,7 +82,7 @@ impl Term {
 
     /// Hand the terminal to another program (an editor, a shell command, the finder).
     pub fn suspend(&mut self) -> std::io::Result<()> {
-        pause_input();
+        lvim_fuzzy_ui::input::pause();
         // the program run marks the pane itself if it wants the nav keys (Neovim does)
         lvim_fuzzy_ui::keyboard::pop(&mut self.out);
         queue!(
@@ -121,6 +92,7 @@ impl Term {
             cursor::Show
         )?;
         self.out.flush()?;
+        lvim_fuzzy_ui::termguard::disarm();
         terminal::disable_raw_mode()
     }
 
@@ -128,14 +100,14 @@ impl Term {
     /// screen: the shell never shows, so nothing flashes on the way out or back, and the images sent to this screen
     /// (the icons) stay. The program must draw in the screen it finds (`LVIM_FUZZY_KEEP_SCREEN`).
     pub fn suspend_in_place(&mut self) -> std::io::Result<()> {
-        pause_input();
+        lvim_fuzzy_ui::input::pause();
         self.out.flush()
     }
 
     /// Take the terminal back after [`Term::suspend_in_place`]: raw mode and the mouse again, a whole new frame.
     pub fn resume_in_place(&mut self) -> std::io::Result<()> {
         terminal::enable_raw_mode()?;
-        INPUT_ON.store(true, std::sync::atomic::Ordering::Release);
+        lvim_fuzzy_ui::input::resume();
         queue!(self.out, cursor::Hide, EnableMouseCapture)?;
         lvim_fuzzy_ui::keyboard::push(&mut self.out);
         self.out.flush()?;
@@ -148,7 +120,7 @@ impl Term {
 
     pub fn resume(&mut self) -> std::io::Result<()> {
         terminal::enable_raw_mode()?;
-        INPUT_ON.store(true, std::sync::atomic::Ordering::Release);
+        lvim_fuzzy_ui::input::resume();
         queue!(
             self.out,
             terminal::EnterAlternateScreen,
@@ -157,6 +129,7 @@ impl Term {
         )?;
         lvim_fuzzy_ui::keyboard::push(&mut self.out);
         self.out.flush()?;
+        self.arm_guard();
         // kitty drops an alternate screen's images when the screen is switched: the icons (and a preview's picture)
         // are sent again as they are drawn
         lvim_fuzzy_ui::iconimg::invalidate();
@@ -182,5 +155,6 @@ impl Drop for Term {
         );
         let _ = self.out.flush();
         let _ = terminal::disable_raw_mode();
+        lvim_fuzzy_ui::termguard::disarm();
     }
 }

@@ -52,6 +52,7 @@ lvcd() {\n  local f d rc\n  f=\"$(mktemp)\" || return\n  LVC_OUT=\"$f\" command 
 }
 
 fn main() {
+    lvim_fuzzy_ui::termguard::install();
     let args: Vec<String> = std::env::args().skip(1).collect();
     // started to BE the preview plugin (a process the plugin host runs): answer as it, nothing else
     // the other instances: list them, or send one (or all) an instruction
@@ -113,7 +114,7 @@ fn main() {
             "--keep-tabs" => keep_tabs = true,
             "--session" => match it.next() {
                 Some(n) => {
-                    config::set_session(&n);
+                    config::set_session(n);
                     keep_tabs = true;
                 }
                 None => {
@@ -296,6 +297,8 @@ fn main() {
     }
     let out = app.run(&mut term);
     drop(term);
+    // a signal ended it: exit as a shell expects (128 + the signal)
+    lvim_fuzzy_ui::termguard::finish();
     match out {
         Ok(o) => {
             // what cd chose to print; else, with --print-dir, the directory it was left in
