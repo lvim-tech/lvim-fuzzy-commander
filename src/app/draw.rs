@@ -940,8 +940,10 @@ impl App {
         if r.h < 3 || r.w < 8 {
             return;
         }
-        // a folder is shown as a panel is: the same rows, columns and colours, no cursor
+        // a folder is shown as a panel is: the same rows, columns and colours, no cursor. Its path is remembered too, or `pv_follow`
+        // takes every key for a move to another entry and puts the scroll back to the top
         if path.is_dir() && self.p().remote().is_none() {
+            self.pv_path = Some(path.to_string_lossy().into_owned());
             self.draw_dir_view(cv, l, r, &path);
             return;
         }
