@@ -278,11 +278,11 @@ impl App {
                         sel = self.cols.move_by(sel, -1);
                         self.save_state();
                     }
-                    // [ / ]: the column goes sooner / later when the width runs out (its importance; the order drawn stays)
+                    // [ / ]: the column becomes more / less important (what stays when the width runs out; the order drawn stays)
                     KeyCode::Char('[') | KeyCode::Char(']') => {
                         if let Some((key, _)) = self.cols.list.get(sel).cloned() {
                             let d = if k.code == KeyCode::Char('[') { -1 } else { 1 };
-                            if self.cols.drop_move(&key, d) {
+                            if self.cols.rank_move(&key, d) {
                                 self.save_state();
                             }
                         }
