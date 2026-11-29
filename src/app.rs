@@ -1822,6 +1822,7 @@ impl App {
                 .unwrap_or_else(fsx::home),
             cursor: p.current().map(|e| e.name.clone()).filter(|n| n != "..").unwrap_or_default(),
             trash: p.is_trash(),
+            hidden: Some(p.hidden),
         };
         let tabs = (0..self.tabs.len())
             .map(|i| {
@@ -1850,12 +1851,14 @@ impl App {
         let mut s = format!("{}|{}|{:?}", st.quick, st.tab, st.cols);
         for t in &st.tabs {
             s += &format!(
-                "|{:?}/{}{}/{}{}/{}/{}",
+                "|{:?}/{}{}{:?}/{}{}{:?}/{}/{}",
                 t.name,
                 t.panels[0].dir.display(),
                 t.panels[0].trash,
+                t.panels[0].hidden,
                 t.panels[1].dir.display(),
                 t.panels[1].trash,
+                t.panels[1].hidden,
                 t.active,
                 t.quick
             );
@@ -1879,7 +1882,7 @@ impl App {
         let hidden = self.p().hidden;
         let make = |ps: &crate::config::PanelSave| {
             let dir = if ps.dir.is_dir() { ps.dir.clone() } else { fsx::home() };
-            let mut p = Panel::new(dir, hidden);
+            let mut p = Panel::new(dir, ps.hidden.unwrap_or(hidden));
             if ps.trash {
                 p.go(Place::Trash);
             }
@@ -3613,6 +3616,22 @@ impl App {
     }
 
     /// Alt-a: extract the archive under the cursor into `<other panel>/<archive stem>/`.
+    /// Where an archive is unpacked: the other panel's directory — but not when that panel is hidden by the quick view, or is a directory
+    /// this user cannot write to (`/home`, a read-only mount): then beside the archive, in the directory of this panel.
+    fn unpack_base(&self) -> Option<PathBuf> {
+        let own = self.p().dir().map(Path::to_path_buf);
+        let writable = |d: &Path| {
+            std::ffi::CString::new(d.as_os_str().as_encoded_bytes()).is_ok_and(|c| {
+                // SAFETY: `c` is a valid NUL-terminated path for the whole call
+                unsafe { libc::access(c.as_ptr(), libc::W_OK | libc::X_OK) == 0 }
+            })
+        };
+        match self.other().dir().map(Path::to_path_buf) {
+            Some(o) if !self.quick && writable(&o) => Some(o),
+            _ => own.filter(|d| writable(d)).or_else(|| self.other().dir().map(Path::to_path_buf)),
+        }
+    }
+
     fn extract(&mut self) {
         let Some(e) = self.p().current().cloned() else { return };
         if self.p().remote().is_some() {
@@ -3621,7 +3640,7 @@ impl App {
                 self.toast("not an archive", false);
                 return;
             }
-            let Some(base) = self.other().dir().map(Path::to_path_buf) else {
+            let Some(base) = self.unpack_base() else {
                 self.toast("unpack into a local directory: the other panel is not one", true);
                 return;
             };
@@ -3641,7 +3660,7 @@ impl App {
             return;
         }
         let Some(src) = self.p().current_path() else { return };
-        let Some(base) = self.other().dir().or(self.p().dir()).map(Path::to_path_buf) else {
+        let Some(base) = self.unpack_base() else {
             return;
         };
         let mut dest = base.join(crate::archive::stem(&e.name));

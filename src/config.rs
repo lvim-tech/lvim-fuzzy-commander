@@ -855,6 +855,8 @@ pub struct PanelSave {
     pub cursor: String,
     /// the panel was showing the trash
     pub trash: bool,
+    /// dotfiles shown in this panel (`v h`); None = the setting's default (a state file from before)
+    pub hidden: Option<bool>,
 }
 
 /// One tab as it was left: its own name (None: the directory's), both panels, the active one, the quick view.
@@ -1199,11 +1201,13 @@ fn state_from_text(text: &str) -> State {
                             dir: PathBuf::from(s(x, "left")),
                             cursor: s(x, "left_cursor"),
                             trash: x.get("left_trash").and_then(toml::Value::as_bool).unwrap_or(false),
+                            hidden: x.get("left_hidden").and_then(toml::Value::as_bool),
                         },
                         PanelSave {
                             dir: PathBuf::from(s(x, "right")),
                             cursor: s(x, "right_cursor"),
                             trash: x.get("right_trash").and_then(toml::Value::as_bool).unwrap_or(false),
+                            hidden: x.get("right_hidden").and_then(toml::Value::as_bool),
                         },
                     ],
                     active: x.get("active").and_then(toml::Value::as_integer).unwrap_or(0).clamp(0, 1) as usize,
@@ -1247,6 +1251,11 @@ fn state_to_text(st: &State) -> String {
             e.insert("right_cursor".into(), x.panels[1].cursor.clone().into());
             e.insert("left_trash".into(), x.panels[0].trash.into());
             e.insert("right_trash".into(), x.panels[1].trash.into());
+            for (k, p) in [("left_hidden", &x.panels[0]), ("right_hidden", &x.panels[1])] {
+                if let Some(h) = p.hidden {
+                    e.insert(k.into(), h.into());
+                }
+            }
             toml::Value::Table(e)
         })
         .collect();
@@ -1275,8 +1284,8 @@ mod state_tests {
         let tab = |name: Option<&str>, l: &str, r: &str, active, quick| TabSave {
             name: name.map(str::to_string),
             panels: [
-                PanelSave { dir: PathBuf::from(l), cursor: "a \"quoted\" name".into(), trash: false },
-                PanelSave { dir: PathBuf::from(r), cursor: String::new(), trash: quick },
+                PanelSave { dir: PathBuf::from(l), cursor: "a \"quoted\" name".into(), trash: false, hidden: Some(true) },
+                PanelSave { dir: PathBuf::from(r), cursor: String::new(), trash: quick, hidden: Some(false) },
             ],
             active,
             quick,
