@@ -1145,12 +1145,29 @@ impl App {
         // the scrollbar stands in the blank column right of the text (the ring), as lfz's
         lvim_fuzzy_ui::listview::thumb(cv, inner.x + inner.w, inner.y + 1, h, self.pv_off, total, Style { bg: l.panel.bg, ..l.preview_scrollbar });
         let inner = Rect { x: inner.x + 1, y: inner.y + 1, w: inner.w.saturating_sub(1), h: inner.h.saturating_sub(1) };
+        let wrap = self.cfg.preview_wrap;
+        let right = inner.x + inner.w;
+        let mut row = 0usize;
         for (i, line) in view.lines.iter().skip(self.pv_off).take(h).enumerate() {
-            let y = inner.y + i as u16;
+            if row >= h {
+                break;
+            }
+            let mut y = inner.y + row as u16;
+            row += 1;
             let mut x = inner.x;
             let spans = view.spans.get(self.pv_off + i);
             for (ci, ch) in line.chars().enumerate() {
-                if x >= inner.x + inner.w {
+                let cw = lvim_fuzzy_ui::canvas::char_width(ch) as u16;
+                if wrap && x + cw > right {
+                    // the line goes on under itself
+                    if row >= h {
+                        break;
+                    }
+                    y = inner.y + row as u16;
+                    row += 1;
+                    x = inner.x;
+                }
+                if x >= right {
                     break;
                 }
                 let ch = if ch == '\t' { ' ' } else { ch };
@@ -1214,30 +1231,42 @@ impl App {
         lvim_fuzzy_ui::listview::thumb(cv, inner.x + inner.w, inner.y + 1, h, self.pv_off, lines.len(), Style { bg: l.panel.bg, ..l.preview_scrollbar });
         let inner = Rect { x: inner.x + 1, y: inner.y + 1, w: inner.w.saturating_sub(1), h: inner.h.saturating_sub(1) };
         let mut carry = Style::default();
+        let wrap = self.cfg.preview_wrap;
+        let right = inner.x + inner.w;
+        let mut row = 0usize;
         for (i, line) in lines.iter().enumerate() {
             let (text, runs, end) = lvim_fuzzy_ui::ansi::parse(line, carry);
             carry = end;
             if i < self.pv_off {
                 continue;
             }
-            let row = i - self.pv_off;
             if row >= h {
                 break;
             }
-            let y = inner.y + row as u16;
+            let mut y = inner.y + row as u16;
+            row += 1;
             let mut x = inner.x;
             for (bi, ch) in text.char_indices() {
-                if x >= inner.x + inner.w {
-                    break;
-                }
                 if ch.is_control() && ch != '\t' {
                     continue;
+                }
+                let cw = lvim_fuzzy_ui::canvas::char_width(ch) as u16;
+                if wrap && x + cw > right {
+                    if row >= h {
+                        break;
+                    }
+                    y = inner.y + row as u16;
+                    row += 1;
+                    x = inner.x;
+                }
+                if x >= right {
+                    break;
                 }
                 let st = lvim_fuzzy_ui::ansi::style_at(&runs, bi);
                 let st = Style { fg: st.fg.or(l.panel.fg), bg: st.bg.or(l.panel.bg), ..st };
                 let ch = if ch == '\t' { ' ' } else { ch };
                 let mut b = [0u8; 4];
-                x = cv.put(x, y, ch.encode_utf8(&mut b), st, inner.x + inner.w);
+                x = cv.put(x, y, ch.encode_utf8(&mut b), st, right);
             }
         }
     }

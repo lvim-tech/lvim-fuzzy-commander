@@ -8,6 +8,7 @@
 //! editor  = "nvim"                 # F6 / Enter on a text file; default $VISUAL, $EDITOR, nvim
 //! preview = "nvim"                 # the quick view (F2): "nvim" (a real Neovim) | "file" | "off"
 //! nvim    = "nvim"                 # the Neovim of the preview
+//! preview_wrap = true             # a long line of the preview continues on the next rows
 //! pool    = true                   # take the preview's Neovim from `lvim-fuzzy-cli pool` when it runs
 //! icons   = "auto"                 # Material icons as images where the terminal takes them (kitty,
 //!                                  # ghostty, zellij with placeholders); "font": Nerd glyphs; "image"
@@ -54,6 +55,8 @@ pub struct Config {
     pub preview: PreviewKind,
     pub nvim: String,
     pub pool: bool,
+    /// a long line of a previewed file continues on the next rows
+    pub preview_wrap: bool,
     /// `yy` / `yx` also put the files themselves in the desktop clipboard (`text/uri-list`), so a browser or a file manager can paste them.
     pub clipboard_files: bool,
     /// Alt-b: a name → a directory (`~` allowed).
@@ -144,6 +147,7 @@ pub const DEFS: &[Def] = &[
         when: "next start",
         help: "nvim: Neovim shows the file; file: the plain text; off: no preview",
     },
+    Def { id: "preview_wrap", tab: 0, label: "wrap the preview", kind: Kind::Bool, when: "next preview", help: "a long line continues on the next rows instead of being cut" },
     Def { id: "pool", tab: 0, label: "keep a Neovim ready", kind: Kind::Bool, when: "next preview", help: "a Neovim waits so the next preview opens at once" },
     Def { id: "key_hints", tab: 0, label: "key hints after Ctrl-c", kind: Kind::Bool, when: "", help: "the bar of the keys that follow a leader key (v H)" },
     Def { id: "theme", tab: 0, label: "theme", kind: Kind::Theme, when: "next start", help: "a theme of ~/.config/lvim-commander/themes" },
@@ -253,6 +257,7 @@ impl Config {
                 PreviewKind::Off => "off",
             }
             .into(),
+            "preview_wrap" => b(self.preview_wrap),
             "pool" => b(self.pool),
             "key_hints" => b(self.key_hints),
             "theme" => self.theme.clone().unwrap_or_default(),
@@ -292,6 +297,7 @@ impl Config {
                     _ => PreviewKind::Nvim,
                 }
             }
+            "preview_wrap" => self.preview_wrap = on,
             "pool" => self.pool = on,
             "key_hints" => self.key_hints = on,
             "theme" => self.theme = Some(v.into()),
@@ -328,6 +334,7 @@ impl Default for Config {
             preview: PreviewKind::Nvim,
             nvim: "nvim".into(),
             pool: true,
+            preview_wrap: true,
             clipboard_files: true,
             bookmarks: HashMap::new(),
             actions: Vec::new(),
@@ -482,6 +489,10 @@ fn apply_key(c: &mut Config, k: &str, val: toml::Value, p: &std::path::Path, err
             Some(s) => c.nvim = s.into(),
             None => bad(errs, "a string"),
         },
+        "preview_wrap" => match val.as_bool() {
+            Some(b) => c.preview_wrap = b,
+            None => bad(errs, "true or false"),
+        },
         "pool" => match val.as_bool() {
             Some(b) => c.pool = b,
             None => bad(errs, "true or false"),
@@ -598,7 +609,7 @@ fn apply_key(c: &mut Config, k: &str, val: toml::Value, p: &std::path::Path, err
             _ => bad(errs, "a table of tables: [plugins.<plugin name>]"),
         },
         other => errs.push(format!(
-            "{}: unknown key `{other}` (theme, keys, delete, hidden, notifications, key_hints, editor, preview, nvim, pool, clipboard_files, icons, zellij_images, bookmarks, actions, previewers, plugins)",
+            "{}: unknown key `{other}` (theme, keys, delete, hidden, notifications, key_hints, editor, preview, nvim, preview_wrap, pool, clipboard_files, icons, zellij_images, bookmarks, actions, previewers, plugins)",
             p.display()
         )),
     }
