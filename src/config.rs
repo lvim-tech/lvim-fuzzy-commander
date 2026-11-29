@@ -617,6 +617,25 @@ fn apply_key(c: &mut Config, k: &str, val: toml::Value, p: &std::path::Path, err
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn columns_drop_in_the_users_order() {
+        let mut c = Cols::default();
+        // the default: group, owner, permissions, type, date, size
+        assert_eq!(c.drop_order()[0], "group");
+        // date made the least important: it goes first; the drawn order is untouched
+        let drawn = c.list.clone();
+        while c.drop_order()[0] != "date" {
+            assert!(c.drop_move("date", -1));
+        }
+        assert_eq!(c.list, drawn);
+        assert!(!c.drop_move("date", -1));
+        // it survives the state file
+        let st = State { quick: false, cols: c.clone(), tabs: vec![], tab: 0, split: 50 };
+        assert_eq!(state_from_text(&state_to_text(&st)).cols.drop_order()[0], "date");
+        // a column the list does not know is not invented
+        assert!(!c.drop_move("nope", 1));
+    }
+
     use super::*;
 
     #[test]
@@ -851,11 +870,14 @@ pub struct TabSave {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cols {
     pub list: Vec<(String, bool)>,
+    /// How important the columns are, as the order they DISAPPEAR in when the panel is too narrow (the first goes first). Empty = the
+    /// defaults (see `drop_order`); the order of `list` is only where they are drawn.
+    pub drop: Vec<String>,
 }
 
 impl Default for Cols {
     fn default() -> Cols {
-        Cols { list: Cols::builtin().map(|(k, _, on)| (k.to_string(), on)).collect() }
+        Cols { list: Cols::builtin().map(|(k, _, on)| (k.to_string(), on)).collect(), drop: Vec::new() }
     }
 }
 
@@ -887,6 +909,46 @@ impl Cols {
                 self.list.push((key.to_string(), on));
             }
         }
+    }
+
+    /// The columns in the order they disappear in when the width runs out: the user's `drop` order first, then every other column by the
+    /// default — a plugin's columns, then group, owner, permissions, type, date, size.
+    pub fn drop_order(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let add = |k: &str, out: &mut Vec<String>| {
+            if self.list.iter().any(|(x, _)| x == k) && !out.iter().any(|x| x == k) {
+                out.push(k.to_string());
+            }
+        };
+        for k in &self.drop {
+            add(k, &mut out);
+        }
+        for (k, _) in &self.list {
+            if k.contains('.') {
+                add(k, &mut out);
+            }
+        }
+        for k in ["group", "owner", "mode", "kind", "date", "size"] {
+            add(k, &mut out);
+        }
+        for (k, _) in &self.list {
+            add(k, &mut out);
+        }
+        out
+    }
+
+    /// Make a column go earlier (`d < 0`) or later in `drop_order`; returns whether it moved.
+    pub fn drop_move(&mut self, key: &str, d: isize) -> bool {
+        let mut o = self.drop_order();
+        let Some(i) = o.iter().position(|k| k == key) else { return false };
+        let to = (i as isize + d).clamp(0, o.len() as isize - 1) as usize;
+        if to == i {
+            return false;
+        }
+        let k = o.remove(i);
+        o.insert(to, k);
+        self.drop = o;
+        true
     }
 
     /// Move the column at `i` one place up (`d < 0`) or down; returns where it is now.
@@ -1124,7 +1186,8 @@ pub fn load_state() -> State {
 fn state_from_text(text: &str) -> State {
     let t = toml::from_str::<toml::Table>(text).unwrap_or_default();
     let list = |k: &str| t.get(k).and_then(toml::Value::as_array).map(|a| a.iter().filter_map(toml::Value::as_str).map(str::to_string).collect::<Vec<_>>());
-    let cols = Cols::from_state(list("column_order"), list("columns"));
+    let mut cols = Cols::from_state(list("column_order"), list("columns"));
+    cols.drop = list("column_drop").unwrap_or_default();
     let s = |t: &toml::Table, k: &str| t.get(k).and_then(toml::Value::as_str).unwrap_or("").to_string();
     let tabs: Vec<TabSave> = t
         .get("tabs")
@@ -1166,6 +1229,9 @@ fn state_to_text(st: &State) -> String {
     let mut t = toml::Table::new();
     t.insert("quick".into(), st.quick.into());
     t.insert("columns".into(), toml::Value::Array(st.cols.list.iter().filter(|(_, on)| *on).map(|(k, _)| toml::Value::String(k.clone())).collect()));
+    if !st.cols.drop.is_empty() {
+        t.insert("column_drop".into(), toml::Value::Array(st.cols.drop.iter().map(|k| toml::Value::String(k.clone())).collect()));
+    }
     t.insert("column_order".into(), toml::Value::Array(st.cols.list.iter().map(|(k, _)| toml::Value::String(k.clone())).collect()));
     t.insert("tab".into(), (st.tab as i64).into());
     t.insert("split".into(), (st.split as i64).into());

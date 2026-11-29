@@ -721,6 +721,7 @@ impl App {
         }
         // the columns in their order, and how wide each column a plugin brings is (the widest of what it answered)
         let col_order: Vec<(String, bool)> = self.cols.list.clone();
+        let drop_order: Vec<String> = self.cols.drop_order();
         let bookmarks = &self.bookmark_set;
         let plugin_col_w: std::collections::HashMap<&str, usize> = p
             .plugin_cells
@@ -816,14 +817,12 @@ impl App {
             let width = |cells: &[Cell]| -> u16 { cells.iter().map(|c| c.width() + 2).sum::<u16>() + if cells.is_empty() { 0 } else { 1 } };
             // the narrowest panel drops them from the least needed so the name keeps room: the plugins' columns first, then group,
             // owner, permissions, type, date, size; the git letters stay
-            if lim.saturating_sub(x) < width(&cells) + 14 {
-                cells.retain(|c| !c.key.starts_with("x:"));
-            }
-            for drop in ["group", "owner", "mode", "kind", "date", "size"] {
+            // (`vc`, [ / ]: the order they go in is the user's; a plugin's cell is keyed `x:<id>`)
+            for drop in &drop_order {
                 if lim.saturating_sub(x) >= width(&cells) + 14 {
                     break;
                 }
-                cells.retain(|c| c.key != drop);
+                cells.retain(|c| c.key.strip_prefix("x:").unwrap_or(&c.key) != drop);
             }
             let rw = width(&cells);
             let name_lim = lim.saturating_sub(rw).max(x);
@@ -1384,7 +1383,9 @@ impl App {
             Dialog::Columns { sel } => {
                 let all: Vec<(String, bool, String)> = self.cols.list.iter().map(|(k, on)| (k.clone(), *on, self.col_label(k))).collect();
                 let lw = all.iter().map(|(_, _, lab)| str_width(lab)).max().unwrap_or(10) as u16;
-                let r = self.popup(cv, l, (w, h), (lw + 12, all.len() as u16 + 4), "Columns");
+                // the importance: the place of the column in the order they disappear in (1 = the first to go)
+                let drop_order = self.cols.drop_order();
+                let r = self.popup(cv, l, (w, h), ((lw + 22).max(84), all.len() as u16 + 4), "Columns");
                 let lim = r.x + r.w;
                 let on_st = Style { fg: l.theme.color("green").or(text.fg), ..text };
                 let dim = Style { bg: l.popup.bg, ..l.count };
@@ -1410,8 +1411,11 @@ impl App {
                     };
                     let lst = if i == *sel { row } else { tint(l, colour, text, text.bg) };
                     cv.put(x, y, lab, lst, lim);
+                    let rank = drop_order.iter().position(|k| k == key).map_or(0, |i| i + 1);
+                    let rtxt = format!("goes {rank}");
+                    cv.put(lim.saturating_sub(str_width(&rtxt) as u16 + 1), y, &rtxt, if i == *sel { row } else { dim }, lim);
                 }
-                hints(cv, l, r.x, r.y + all.len() as u16 + 1, lim, &[("Space", "tick"), ("J/K", "move column"), ("j/k", "choose"), ("Esc", "close")]);
+                hints(cv, l, r.x, r.y + all.len() as u16 + 1, lim, &[("Space", "tick"), ("J/K", "move column"), ("[/]", "goes sooner/later"), ("j/k", "choose"), ("Esc", "close")]);
             }
             Dialog::Settings { tab, sel } => {
                 use crate::config::{DEFS, Kind, TABS};

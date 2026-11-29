@@ -278,6 +278,15 @@ impl App {
                         sel = self.cols.move_by(sel, -1);
                         self.save_state();
                     }
+                    // [ / ]: the column goes sooner / later when the width runs out (its importance; the order drawn stays)
+                    KeyCode::Char('[') | KeyCode::Char(']') => {
+                        if let Some((key, _)) = self.cols.list.get(sel).cloned() {
+                            let d = if k.code == KeyCode::Char('[') { -1 } else { 1 };
+                            if self.cols.drop_move(&key, d) {
+                                self.save_state();
+                            }
+                        }
+                    }
                     KeyCode::Char('j') | KeyCode::Down | KeyCode::Tab => sel = (sel + 1) % n,
                     KeyCode::Char('k') | KeyCode::Up | KeyCode::BackTab => sel = (sel + n - 1) % n,
                     KeyCode::Char(' ') | KeyCode::Char('x') => {
