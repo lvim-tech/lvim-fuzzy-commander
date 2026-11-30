@@ -158,11 +158,10 @@ impl App {
                 format!(" {spin} {} {pct}% · {size} · {}{more} · Esc cancels ", rj.job.kind.label(), rj.file)
             }
             None => {
-                let mut s = if p.query.is_empty() {
-                    format!(" {} ", p.entries.iter().filter(|e| !e.is_parent()).count())
-                } else {
-                    format!(" {}/{} ", p.shown.len(), p.entries.iter().filter(|e| !e.is_parent()).count())
-                };
+                // the row the cursor is on (the `..` row is none), of the rows shown; with a filter, of all the entries too
+                let all = p.entries.iter().filter(|e| !e.is_parent()).count();
+                let pos = p.shown.iter().take(p.cursor.saturating_add(1)).filter(|&&ei| !p.entries[ei].is_parent()).count();
+                let mut s = if p.query.is_empty() { format!(" {pos}/{all} ") } else { format!(" {pos}/{} ({all}) ", p.shown.len()) };
                 if !p.marked.is_empty() {
                     s = format!("{}· {} marked, {} ", s, p.marked.len(), fsx::human_size(p.marked_size()));
                 }
