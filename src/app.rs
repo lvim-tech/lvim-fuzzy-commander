@@ -810,6 +810,9 @@ pub struct Outcome {
     pub print: Vec<String>,
 }
 
+/// The longest a change of the tabs or directories waits before it is saved (one write per this at most).
+const STATE_SAVE_DELAY: Duration = Duration::from_secs(3);
+
 pub struct App {
     /// Ctrl-c was pressed: the next key is a command (every command outside the F-keys is Ctrl-c <key>).
     chord: bool,
@@ -854,6 +857,8 @@ pub struct App {
     drag_split: bool,
     /// the line moved with the keys and is not saved yet: it is saved once it has rested (a write per press would be a flood of files)
     split_dirty: Option<Instant>,
+    /// Since when the tabs / directories differ from the saved state (saved once they have been still for a while).
+    state_dirty: Option<Instant>,
     /// where the names start in the rows as they were drawn (the tooltip puts its text under them)
     name_x: std::cell::Cell<u16>,
     /// Ctrl-i: the whole name of the row under the cursor, as a tooltip over the list (any key hides it)
@@ -1129,6 +1134,7 @@ impl App {
             term_cols: 80,
             drag_split: false,
             split_dirty: None,
+            state_dirty: None,
             viewer: false,
             fetch_jobs: Default::default(),
             fetching: Default::default(),
@@ -1470,6 +1476,9 @@ impl App {
             }
             if let Some(t) = self.toasts.iter().map(|t| t.until).min() {
                 sooner(t.saturating_duration_since(now).max(Duration::from_millis(1)));
+            }
+            if let Some(t) = self.state_dirty {
+                sooner(STATE_SAVE_DELAY.saturating_sub(t.elapsed()).max(Duration::from_millis(1)));
             }
             if let Some(t) = self.split_dirty {
                 sooner(Duration::from_millis(1500).saturating_sub(t.elapsed()).max(Duration::from_millis(1)));
@@ -1866,9 +1875,16 @@ impl App {
         s
     }
 
-    /// Save when the tabs, a directory or the current tab changed since the last save.
+    /// Save when the tabs, a directory or the current tab changed since the last save — but at most once in a while:
+    /// every save is a file written and renamed over, and going through directories fast must not be a
+    /// burst of them (a file-deletion monitor counts each rename as a delete). Leaving saves at once.
     fn save_state_if_changed(&mut self) {
-        if Self::sig(&self.state()) != self.saved_sig {
+        if Self::sig(&self.state()) == self.saved_sig {
+            self.state_dirty = None;
+        } else if self.state_dirty.is_none() {
+            self.state_dirty = Some(Instant::now());
+        } else if self.state_dirty.is_some_and(|t| t.elapsed() >= STATE_SAVE_DELAY) {
+            self.state_dirty = None;
             self.save_state();
         }
     }
