@@ -278,6 +278,9 @@ enum MenuItem {
     BookmarkDelete(String),
     /// A kept place to be renamed (`br`): Enter asks for the new name.
     BookmarkRenameAsk(String),
+    /// `aO`: a program to open the file with (the open plugin's list): Enter opens it with it, `d` makes it the default for
+    /// the file's extension. `command` None: lvc's editor.
+    OpenWith { path: PathBuf, engine: String, label: String, command: Option<String> },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -358,6 +361,7 @@ const CHORDS: &[(&str, &str, u8, &str)] = &[
     ("X", "retarget", 1, "retarget"),
     ("N", "rename", 0, "bookmark-rename"),
     ("V", "view file", 0, "viewer"),
+    ("A", "open with", 1, "open-with"),
     ("R", "refresh", 0, "refresh"),
     ("U", "redo", 0, "redo"),
     ("/", "sync browsing", 0, "sync"),
@@ -435,6 +439,7 @@ pub const GROUPS: &[Group] = &[
             ("L", "symlink"),
             ("l", "retarget"),
             ("x", "shell"),
+            ("O", "open-with"),
             ("u", "undo"),
             ("U", "redo"),
             ("s", "subshell"),
@@ -693,6 +698,7 @@ impl App {
             "extract" => cur.is_some_and(|e| !e.is_dir() && crate::archive::format(&e.name).is_some()),
             "retarget" => local && cur.is_some_and(|e| e.target.is_some()),
             "viewer" => cur.is_some_and(|e| !e.is_dir()),
+            "open-with" => local && cur.is_some_and(|e| !e.is_dir()),
             "info" => cur.is_some(),
             "chmod" | "chown" | "symlink" | "compress" | "yank" | "cut" | "copy-path" | "copy-name" => !p.targets().is_empty(),
             "paste" | "paste-other" | "paste-link" | "paste-hard" | "paste-rename" | "paste-copy" | "buffer-view" | "buffer-drop" => {
@@ -2847,6 +2853,10 @@ impl App {
                     Err(e) => self.toast(e, true),
                 }
             }
+            MenuItem::OpenWith { path, command, .. } => match command {
+                Some(cmd) => self.run_detached(&lvim_fuzzy_plugin::types::expand(&cmd, &path)),
+                None => self.edit(term, &path)?,
+            },
             MenuItem::Action(i) => self.run_action(i, term)?,
             MenuItem::Builtin(b) => self.builtin(b, term)?,
             MenuItem::Peer(peer) => {
@@ -3720,6 +3730,13 @@ impl App {
             }
             return true;
         }
+        if let MenuItem::OpenWith { path, engine, label, command } = it {
+            if c != 'd' {
+                return false;
+            }
+            self.set_open_default(path, engine, label, command.as_deref());
+            return true;
+        }
         let MenuItem::Bookmark(b) = it else { return false };
         match c {
             'd' => {
@@ -4123,6 +4140,79 @@ impl App {
             }
         }
         Ok(())
+    }
+
+    /// `aO`: the programs the file under the cursor can be opened with (the open plugin's list), the one that opens it now first.
+    fn open_with(&mut self) {
+        let Some(path) = self.pcur().filter(|p| !p.is_dir()) else {
+            self.toast("choose a file", true);
+            return;
+        };
+        if self.p().remote().is_some() {
+            self.toast("a file on another computer: open it with Enter (it is downloaded first)", true);
+            return;
+        }
+        let answer = self
+            .plug
+            .ask("open", &path, serde_json::json!({"host": "lvim-fuzzy-commander", "want": "choices"}), Duration::from_secs(5))
+            .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).map_err(|e| e.to_string()));
+        let v = match answer {
+            Ok(v) => v[0].clone(),
+            Err(e) => return self.toast(e, true),
+        };
+        if v["op"] != "choices" {
+            return self.toast("the open plugin has no list of programs (update lvim-fuzzy-plugin-open)", true);
+        }
+        let ext = v["ext"].as_str().unwrap_or("").to_string();
+        let (mut items, mut cells) = (Vec::new(), Vec::new());
+        for it in v["items"].as_array().into_iter().flatten() {
+            let label = it["label"].as_str().unwrap_or("?").to_string();
+            let command = it["command"].as_str().map(str::to_string);
+            let default = it["default"] == true;
+            let shown = command.clone().unwrap_or_else(|| "lvc's editor".into());
+            cells.push(vec![
+                (if default { "★" } else { " " }.into(), "yellow".into()),
+                (label.clone(), if default { "yellow" } else { "teal" }.into()),
+                (shown.clone(), "blue".into()),
+            ]);
+            items.push((
+                format!("{label} {shown}"),
+                MenuItem::OpenWith { path: path.clone(), engine: it["engine"].as_str().unwrap_or("").to_string(), label, command },
+            ));
+        }
+        if items.is_empty() {
+            return self.toast("no program found for this file", true);
+        }
+        let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let title = if ext.is_empty() { format!("Open {name} with") } else { format!("Open {name} with  ·  d = the default for .{ext}") };
+        self.dialog = Some(Dialog::Pick { title, items, cells, query: String::new(), sel: 0, typing: false });
+    }
+
+    /// `d` in the `aO` list: the program becomes the default for the file's extension, written by the open plugin into the shared
+    /// override file (`lvim-fuzzy-plugin-open.toml`, its comments kept); the plugin is set up again with it at once.
+    fn set_open_default(&mut self, path: &Path, engine: &str, label: &str, command: Option<&str>) {
+        const PLUGIN: &str = "lvim-fuzzy-plugin-open";
+        let dir = crate::config::plugins_dir();
+        let file = dir.join(format!("{PLUGIN}.toml"));
+        let extra = serde_json::json!({
+            "host": "lvim-fuzzy-commander", "want": "set_default", "engine": engine, "command": command, "override": file,
+        });
+        let answer = self
+            .plug
+            .ask("open", path, extra, Duration::from_secs(5))
+            .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).map_err(|e| e.to_string()));
+        match answer {
+            Ok(v) if v[0]["op"] == "done" => {
+                let own = self.cfg.plugins.get(PLUGIN).and_then(|v| v.as_table()).cloned().unwrap_or_default();
+                if let Err(e) = self.plug.host_mut().configure(PLUGIN, &dir, &own) {
+                    return self.toast(e, true);
+                }
+                let what = path.extension().map(|e| format!(".{} files", e.to_string_lossy().to_lowercase())).unwrap_or_else(|| "this file".into());
+                self.toast(format!("{label} opens {what} now (written in {})", fsx::tilde(&file)), false);
+            }
+            Ok(_) => self.toast("the open plugin did not write the default (update lvim-fuzzy-plugin-open)", true),
+            Err(e) => self.toast(e, true),
+        }
     }
 
     /// Open a local file as Enter does: the open plugin's decision.

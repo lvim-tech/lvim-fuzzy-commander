@@ -781,6 +781,7 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("retarget", "leader X"),
     ("bookmark-rename", "leader N"),
     ("viewer", "leader V"),
+    ("open-with", "leader A"),
     ("refresh", "leader R"),
     ("sync", "leader /"),
     ("subshell", "leader {"),

@@ -1827,6 +1827,7 @@ impl App {
                         Some(MenuItem::Bookmark(_)) => vec![("Enter", "go"), ("o", "other panel"), ("d", "delete"), ("r", "rename")],
                         Some(MenuItem::BookmarkDelete(_)) => vec![("Enter", "delete")],
                         Some(MenuItem::BookmarkRenameAsk(_)) => vec![("Enter", "rename")],
+                        Some(MenuItem::OpenWith { .. }) => vec![("Enter", "open"), ("d", "default for the extension")],
                         Some(MenuItem::Builtin(_) | MenuItem::Action(_) | MenuItem::Peer(_)) => vec![("Enter", "run")],
                         Some(MenuItem::Plugin(_, _, keys, enter)) => {
                             let mut v = vec![("Enter", enter.as_str())];

@@ -503,6 +503,7 @@ impl App {
             KeyCode::Char('P') if chord => self.cd_choice(),
             KeyCode::Char('T') if chord => self.notifications(),
             KeyCode::Char('M') if chord => self.play_current(),
+            KeyCode::Char('A') if chord => self.open_with(),
             KeyCode::Char('C') if chord => self.dialog = Some(Dialog::Settings { tab: 0, sel: 0 }),
             KeyCode::Char('=') if chord => self.compare_panels(),
             KeyCode::Char('@') if chord => self.yank(false),
