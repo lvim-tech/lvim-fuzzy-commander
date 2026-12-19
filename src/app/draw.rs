@@ -995,11 +995,12 @@ impl App {
             && self.player.path() != Some(path.as_path())
             && matches!(lvim_fuzzy_ui::media::kind_of(&path), Some(lvim_fuzzy_ui::media::Kind::Audio | lvim_fuzzy_ui::media::Kind::Video))
         {
-            self.drawer.forget();
+            // the preview's picture stays till the player's first one is here
             self.player.start(&path, inner, true);
         }
         // the player: a video in the preview's place, a sound under the preview; its state in the last row
-        if self.player.path() == Some(path.as_path()) && inner.h >= 2 {
+        // till its first picture the preview stays as it was (the place is not blank while the player starts)
+        if self.player.path() == Some(path.as_path()) && inner.h >= 2 && self.player.ready() {
             let above = Rect { h: inner.h - 1, ..inner };
             let row = Rect { y: inner.y + inner.h - 1, h: 1, ..inner };
             self.player.draw_status(cv, l, row);

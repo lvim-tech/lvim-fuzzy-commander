@@ -3148,7 +3148,6 @@ impl App {
         }
         if self.player.path() != Some(path.as_path()) {
             let area = self.pv_inner.unwrap_or(Rect { x: 0, y: 0, w: 80, h: 24 });
-            self.drawer.forget();
             self.player.start(&path, area, false);
         }
         self.player_mode = true;
