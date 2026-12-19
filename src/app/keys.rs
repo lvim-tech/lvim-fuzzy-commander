@@ -72,6 +72,23 @@ impl App {
             }
             return Ok(());
         }
+        // the player's keys while it is open (`v p`): Esc / q close it (the sound stops, the preview is the file's
+        // again); a key that is not one of the player's does nothing
+        if self.player_mode && !self.help && !self.searching && !self.chord && self.group.is_none() {
+            if matches!(k.code, KeyCode::Esc | KeyCode::Char('q')) && k.modifiers.is_empty() {
+                self.player.stop();
+                self.player_mode = false;
+                return Ok(());
+            }
+            if let Some(a) = lvim_player::view::act_for(&k) {
+                self.player.act(a);
+                if self.player.path().is_none() {
+                    self.player_mode = false;
+                }
+            }
+            // as in a key group: a key that is not one of the player's does nothing (Esc / q leave)
+            return Ok(());
+        }
         let page = self.list_rects[self.active].h.max(1) as isize;
         // an operation runs: Esc cancels it
         if let Some(rj) = self.jobs.last()
@@ -79,6 +96,10 @@ impl App {
             && self.dialog.is_none()
         {
             rj.job.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+            return Ok(());
+        }
+        // an open key group has the keys: Ctrl / Alt keys of the panels do nothing under it
+        if !self.searching && !self.chord && self.group.is_some() && k.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) {
             return Ok(());
         }
         // a key group: its first letter, then the command's
@@ -127,9 +148,18 @@ impl App {
                             self.sub = Some(s);
                         }
                         GroupHit::Plugin(i) => self.run_action(i, term)?,
-                        GroupHit::None => self.toast(format!("{g} {c}: no such key"), true),
+                        GroupHit::None => {
+                            // not one of its keys: said, and the group stays open (Esc closes it)
+                            self.toast(format!("{g} {c}: no such key"), true);
+                            self.group = Some(g);
+                            self.sub = sub;
+                        }
                     },
-                    _ => {}
+                    // any other key (Enter, Tab, Up …) does nothing and the group stays open
+                    _ => {
+                        self.group = Some(g);
+                        self.sub = sub;
+                    }
                 }
                 return Ok(());
             }
@@ -472,6 +502,7 @@ impl App {
             }
             KeyCode::Char('P') if chord => self.cd_choice(),
             KeyCode::Char('T') if chord => self.notifications(),
+            KeyCode::Char('M') if chord => self.play_current(),
             KeyCode::Char('C') if chord => self.dialog = Some(Dialog::Settings { tab: 0, sel: 0 }),
             KeyCode::Char('=') if chord => self.compare_panels(),
             KeyCode::Char('@') if chord => self.yank(false),

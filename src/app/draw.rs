@@ -236,6 +236,23 @@ impl App {
     pub(super) fn footer_keys(&self) -> Vec<(String, String, char)> {
         let mut items: Vec<(String, String, char)> = Vec::new();
         // the viewer has its own buttons; what cannot be done with this file now is not offered
+        if self.viewer && self.view_text.is_none() && self.viewer_media() {
+            let playing = self.player.path().is_some() && self.player.path() == self.p().current_path().as_deref();
+            if playing {
+                for (k, lab) in self.player.keys().into_iter().filter(|(k, _)| *k != "Esc") {
+                    let c = if k == "space" { ' ' } else { k.chars().next().unwrap_or(' ') };
+                    items.push((k.to_string(), lab.to_string(), c));
+                }
+            } else {
+                items.push(("p".into(), "play".into(), 'p'));
+                if self.viewer_positions() > 1 {
+                    items.push(("J".into(), "next frame".into(), 'J'));
+                    items.push(("K".into(), "previous frame".into(), 'K'));
+                }
+            }
+            items.push(("q".into(), "close".into(), 'q'));
+            return items;
+        }
         if self.viewer {
             let pages = self.viewer_positions();
             for (k, lab, c) in
@@ -252,6 +269,17 @@ impl App {
                 items.push((k, lab, c));
             }
             items.push(("q".into(), "close".into(), 'q'));
+            return items;
+        }
+        if self.player_mode && self.group.is_none() {
+            for (k, lab) in self.player.keys() {
+                let c = match k {
+                    "space" => ' ',
+                    "Esc" => 'q',
+                    k => k.chars().next().unwrap_or(' '),
+                };
+                items.push((k.to_string(), lab.to_string(), c));
+            }
             return items;
         }
         if let Some(g) = self.group {
@@ -958,6 +986,32 @@ impl App {
         if let Some(what) = special_kind(&path) {
             self.drawer.forget();
             cv.put(inner.x + 1, inner.y, &format!("{what}: not read"), l.counter, inner.x + inner.w);
+            return;
+        }
+        self.pv_inner = Some(inner);
+        // the viewer on a sound or a video IS the player: open, paused on the first picture (Space plays)
+        if self.viewer
+            && self.view_text.is_none()
+            && self.player.path() != Some(path.as_path())
+            && matches!(lvim_fuzzy_ui::media::kind_of(&path), Some(lvim_fuzzy_ui::media::Kind::Audio | lvim_fuzzy_ui::media::Kind::Video))
+        {
+            self.drawer.forget();
+            self.player.start(&path, inner, true);
+        }
+        // the player: a video in the preview's place, a sound under the preview; its state in the last row
+        if self.player.path() == Some(path.as_path()) && inner.h >= 2 {
+            let above = Rect { h: inner.h - 1, ..inner };
+            let row = Rect { y: inner.y + inner.h - 1, h: 1, ..inner };
+            self.player.draw_status(cv, l, row);
+            if self.player.has_picture() {
+                self.drawer.forget();
+                self.player.draw_picture(cv, l, above);
+                return;
+            }
+            if let PluginShow::Drawn = self.draw_plugin_preview(cv, l, above, &path) {
+                return;
+            }
+            self.drawer.forget();
             return;
         }
         let is_file = path.is_file();

@@ -787,6 +787,7 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("tasks", "leader !"),
     ("cd", "leader P"),
     ("notifications", "leader T"),
+    ("play", "leader M"),
     ("settings", "leader C"),
     ("compare", "leader ="),
     ("yank", "leader @"),

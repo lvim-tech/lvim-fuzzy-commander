@@ -364,6 +364,7 @@ const CHORDS: &[(&str, &str, u8, &str)] = &[
     ("!", "tasks", 0, "tasks"),
     ("P", "cd to the choice", 0, "cd"),
     ("T", "notifications", 0, "notifications"),
+    ("M", "play", 0, "play"),
     ("C", "settings", 0, "settings"),
     ("=", "compare", 1, "compare"),
     ("@", "copy files", 1, "yank"),
@@ -501,6 +502,7 @@ pub const GROUPS: &[Group] = &[
         "view",
         &[
             ("v", "view"),
+            ("p", "play"),
             ("i", "info"),
             ("z", "zoom"),
             ("f", "viewer"),
@@ -934,6 +936,12 @@ pub struct App {
     /// media previews (pictures + lines), made off the UI thread; the same component lfz uses
     /// Draws the plugins' answers (and keeps the picture on the terminal): the component lfz uses too.
     drawer: lvim_fuzzy_ui::provided::Drawer,
+    /// The sound or video playing in the preview (`v p`), and whether its keys are on (Esc leaves them, the sound
+    /// goes on); it stops when the cursor leaves the file.
+    player: lvim_player::view::View,
+    player_mode: bool,
+    /// Where the preview's text was drawn last (the first frames of a video are made for it).
+    pv_inner: Option<Rect>,
     /// The position in a multi-page file (a PDF page, a video step) the plugin is asked for; 0 = the first.
     plug_skip: u32,
     /// The plugin host the open plugin is asked through (Enter on a file); made at the first Enter.
@@ -1062,6 +1070,12 @@ impl App {
             nvim_failed: cfg.preview != PreviewKind::Nvim,
             pv_path: None,
             drawer: lvim_fuzzy_ui::provided::Drawer::new(cfg.image_transfer_file),
+            player: lvim_player::view::View::new(lvim_player::view::Settings {
+                transfer_file: cfg.image_transfer_file,
+                ..lvim_player::view::Settings::default()
+            }),
+            player_mode: false,
+            pv_inner: None,
             plug_skip: 0,
             watcher: if cfg.watch { crate::watch::Watcher::new() } else { None },
             pv_path_sent: None,
@@ -1483,10 +1497,23 @@ impl App {
             if let Some(t) = self.split_dirty {
                 sooner(Duration::from_millis(1500).saturating_sub(t.elapsed()).max(Duration::from_millis(1)));
             }
-            let timeout = deadline.unwrap_or(Duration::from_millis(500));
+            // the player: its frames and its bar go out as bytes at its pace, the screen is drawn again only when its text
+            // changed (the time, the state)
+            let player_in = self.player.wake_in();
+            let timeout = match (deadline, player_in) {
+                (Some(a), Some(b)) => a.min(b),
+                (a, b) => a.or(b).unwrap_or(Duration::from_millis(500)),
+            };
             let woken = self.wake_rx.recv_timeout(timeout).is_ok();
             while self.wake_rx.try_recv().is_ok() {}
-            redraw |= woken || deadline.is_some();
+            redraw |= woken || deadline.is_some_and(|d| d <= timeout);
+            if player_in.is_some() {
+                let t = self.player.tick();
+                if !t.raw.is_empty() {
+                    term.write_raw(&t.raw)?;
+                }
+                redraw |= t.redraw;
+            }
             while let Ok(ev) = ev_rx.try_recv() {
                 self.handle(ev, term)?;
                 redraw = true;
@@ -1497,6 +1524,11 @@ impl App {
             }
             self.pump_procs();
             self.note_recent();
+            if self.player.path().is_some() {
+                let before = self.player.path().map(Path::to_path_buf);
+                self.player_follow();
+                redraw |= self.player.path().map(Path::to_path_buf) != before;
+            }
             let now = Instant::now();
             let before = self.toasts.len();
             self.toasts.retain(|t| now <= t.until);
@@ -1638,6 +1670,12 @@ impl App {
     }
 
     /// How many pages / points the file in the viewer has (1: none to move among).
+    /// The viewer shows a sound or a video (not a text).
+    fn viewer_media(&self) -> bool {
+        let Some(path) = self.p().current_path().or_else(|| self.viewer_cache()) else { return false };
+        matches!(lvim_fuzzy_ui::media::kind_of(&path), Some(lvim_fuzzy_ui::media::Kind::Audio | lvim_fuzzy_ui::media::Kind::Video))
+    }
+
     fn viewer_positions(&self) -> u32 {
         if self.view_text.is_some() {
             return 1;
@@ -1689,6 +1727,25 @@ impl App {
                 && self.text_key(c)
             {
                 return Ok(());
+            }
+        }
+        // a sound or a video: the player's keys, not the text's (p / Space plays it)
+        if !ctrl && self.view_text.is_none() && self.viewer_media() {
+            let playing = self.player.path().is_some() && self.player.path() == self.p().current_path().as_deref();
+            match lvim_player::view::act_for(&k) {
+                Some(a) if playing => {
+                    self.player.act(a);
+                    return Ok(());
+                }
+                Some(lvim_player::view::Act::Toggle) => {
+                    self.play_current();
+                    // the viewer has the keys; the panels' player mode is not wanted under it
+                    self.player_mode = false;
+                    return Ok(());
+                }
+                // the text's keys mean nothing here
+                Some(_) => return Ok(()),
+                None => {}
             }
         }
         match k.code {
@@ -3044,6 +3101,32 @@ impl App {
         }
         self.pump_previews();
         self.pump_events();
+    }
+
+    /// `v p`: play the sound or video under the cursor in the preview (again: its keys on again), and turn the
+    /// player's keys on.
+    fn play_current(&mut self) {
+        let Some(path) = self.pcur() else { return };
+        let media = matches!(lvim_fuzzy_ui::media::kind_of(&path), Some(lvim_fuzzy_ui::media::Kind::Audio | lvim_fuzzy_ui::media::Kind::Video));
+        if !media {
+            self.toast("not a sound or a video", true);
+            return;
+        }
+        if self.player.path() != Some(path.as_path()) {
+            let area = self.pv_inner.unwrap_or(Rect { x: 0, y: 0, w: 80, h: 24 });
+            self.drawer.forget();
+            self.player.start(&path, area, false);
+        }
+        self.player_mode = true;
+    }
+
+    /// The player follows the cursor: on another file it stops.
+    fn player_follow(&mut self) {
+        let Some(playing) = self.player.path().map(Path::to_path_buf) else { return };
+        if self.pcur().as_deref() != Some(playing.as_path()) {
+            self.player.stop();
+            self.player_mode = false;
+        }
     }
 
     /// The preview plugins' answers, kept per file; the next draw uses them.

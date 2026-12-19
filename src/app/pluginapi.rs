@@ -72,6 +72,11 @@ impl App {
         self.view_text = None;
         self.pv_off = 0;
         self.drawer.forget();
+        // the player goes with the viewer
+        if self.player.path().is_some() {
+            self.player.stop();
+            self.player_mode = false;
+        }
     }
 
     /// The buttons of a whole-screen text a plugin gave (key, label, the key as a char).
