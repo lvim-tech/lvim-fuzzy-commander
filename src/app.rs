@@ -662,6 +662,9 @@ impl App {
     fn btn_visible(&self, b: &Btn) -> bool {
         match &b.what {
             What::Command(name) => {
+                if !self.makes_sense(name) {
+                    return false;
+                }
                 // the way back to this machine is only there on a remote
                 if name == "local" && self.p().remote().is_none() {
                     return false;
@@ -672,6 +675,37 @@ impl App {
                     || CHORDS.iter().filter(|(_, _, _, n)| n == name).any(|(_, _, p, _)| *p == 0 || *p == place)
             }
             What::Action(i) => self.actions.get(*i).is_none_or(|a| self.when_ok(a)),
+        }
+    }
+
+    /// Does the command have something to act on now: a sound or a video to play, an archive to unpack, a link to retarget, files
+    /// in the buffer to paste, another tab, a step to undo, a place to go back to … Commands this does not name always do.
+    fn makes_sense(&self, name: &str) -> bool {
+        let p = self.p();
+        let cur = p.current().filter(|e| !e.is_parent());
+        let local = p.remote().is_none() && !p.is_trash();
+        match name {
+            "play" => local
+                && cur.is_some_and(|e| !e.is_dir())
+                && p.current_path().is_some_and(|path| {
+                    matches!(lvim_fuzzy_ui::media::kind_of(&path), Some(lvim_fuzzy_ui::media::Kind::Audio | lvim_fuzzy_ui::media::Kind::Video))
+                }),
+            "extract" => cur.is_some_and(|e| !e.is_dir() && crate::archive::format(&e.name).is_some()),
+            "retarget" => local && cur.is_some_and(|e| e.target.is_some()),
+            "viewer" => cur.is_some_and(|e| !e.is_dir()),
+            "info" => cur.is_some(),
+            "chmod" | "chown" | "symlink" | "compress" | "yank" | "cut" | "copy-path" | "copy-name" => !p.targets().is_empty(),
+            "paste" | "paste-other" | "paste-link" | "paste-hard" | "paste-rename" | "paste-copy" | "buffer-view" | "buffer-drop" => {
+                !crate::config::load_buffer().paths.is_empty()
+            }
+            "unmark-glob" => !p.marked.is_empty(),
+            "tab-next" | "tab-prev" | "tab-left" | "tab-right" | "close-tab" => self.tabs.len() > 1,
+            "back" => p.can_back(),
+            "forward" => p.can_forward(),
+            "undo" => !self.undo.is_empty(),
+            "redo" => !self.redo.is_empty(),
+            "bookmark-delete" | "bookmark-rename" => !crate::config::load_bookmarks().is_empty(),
+            _ => true,
         }
     }
 
